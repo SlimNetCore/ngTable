@@ -236,6 +236,9 @@ export interface NgTableLabels {
   paginatorRangeEmpty: string;
   /** Glisser-déposer de lignes. `{position}` = nouvelle position (à partir de 1). */
   rowDragHandle: string;
+  /** Poignée inactive : pourquoi la ligne ne peut pas être déplacée (liste regroupée, liste triée). */
+  rowDragBlockedGrouped: string;
+  rowDragBlockedSorted: string;
   announceRowMoved: string;
   /** Déplacer et ajuster sans glisser (menu Colonnes, poignées) ; `{column}` et `{position}` sont remplacés. */
   moveColumnEarlier: string;
@@ -446,6 +449,8 @@ export const NG_TABLE_DEFAULT_LABELS: NgTableLabels = {
   paginatorRange: '{from} – {to} sur {total}',
   paginatorRangeEmpty: '0 sur {total}',
   rowDragHandle: 'Déplacer la ligne (Alt + flèches haut / bas)',
+  rowDragBlockedGrouped: 'Déplacement indisponible : la liste est regroupée',
+  rowDragBlockedSorted: 'Déplacement indisponible : la liste est triée',
   announceRowMoved: 'Ligne déplacée en position {position}',
   moveColumnEarlier: 'Déplacer « {column} » vers le début',
   moveColumnLater: 'Déplacer « {column} » vers la fin',
@@ -657,6 +662,8 @@ export const NG_TABLE_LABELS_EN: NgTableLabels = {
   paginatorRange: '{from} – {to} of {total}',
   paginatorRangeEmpty: '0 of {total}',
   rowDragHandle: 'Move row (Alt + up / down arrows)',
+  rowDragBlockedGrouped: 'Moving is unavailable: the list is grouped',
+  rowDragBlockedSorted: 'Moving is unavailable: the list is sorted',
   announceRowMoved: 'Row moved to position {position}',
   moveColumnEarlier: 'Move "{column}" towards the start',
   moveColumnLater: 'Move "{column}" towards the end',

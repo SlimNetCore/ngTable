@@ -3,6 +3,7 @@ import {ComponentFixture} from '@angular/core/testing';
 import {NgTableCheckboxChange} from './ng-table-checkbox.component';
 import {describe, expect, it} from 'vitest';
 import {NgTableComponent} from './ng-table.component';
+import {NG_TABLE_DEFAULT_LABELS} from './ng-table-labels';
 import type {NgTableRowMoveEvent} from './ng-table.models';
 import {createTable, type Row, ROWS, setupNgTableSpec} from './ng-table.spec-helpers';
 
@@ -152,13 +153,42 @@ describe('NgTableComponent : lignes', () => {
       expect(moves).toHaveLength(1); // déjà en tête : rien à faire
     });
 
-    it('est inactif avec un tri ou un regroupement : la poignée disparaît', async () => {
+    it('avec un tri ou un regroupement, la poignée reste visible, inactive, et dit pourquoi', async () => {
+      const moved: unknown[] = [];
       const {fixture, component, setInput} = await createTable({rowDrag: true});
+      component.rowMoved.subscribe((event) => moved.push(event));
+      const handle = () => el(fixture).querySelector<HTMLButtonElement>('.ngt-row-handle')!;
+      const live = () => el(fixture).querySelector('.ngt-live-region')!.textContent!.trim();
+      expect(handle().getAttribute('aria-disabled')).toBeNull();
+      expect(handle().getAttribute('draggable')).toBe('true');
+
       component.sorting.onHeaderSort(component.columns()[1]);
       await fixture.whenStable();
-      expect(el(fixture).querySelector('.ngt-row-handle')).toBeNull();
+      expect(handle().getAttribute('aria-disabled')).toBe('true');
+      expect(handle().getAttribute('draggable')).toBe('false');
+      expect(handle().getAttribute('aria-label')).toBe(NG_TABLE_DEFAULT_LABELS.rowDragBlockedSorted);
+      expect(handle().title).toBe(NG_TABLE_DEFAULT_LABELS.rowDragBlockedSorted);
+
+      // Ni le clic, ni Alt+Flèche ne déplacent : la raison est annoncée.
+      handle().click();
+      await fixture.whenStable();
+      expect(handle().getAttribute('aria-pressed')).toBe('false');
+      expect(live()).toContain(NG_TABLE_DEFAULT_LABELS.rowDragBlockedSorted);
+      handle().dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', altKey: true, bubbles: true}));
+      await fixture.whenStable();
+      expect(moved).toEqual([]);
+
+      component.sorting.onHeaderSort(component.columns()[1]);
+      component.sorting.onHeaderSort(component.columns()[1]); // retour à l'ordre d'origine
+      await setInput('groupBy', 'statut');
+      expect(handle().getAttribute('aria-label')).toBe(NG_TABLE_DEFAULT_LABELS.rowDragBlockedGrouped);
+
+      await setInput('groupBy', null);
+      expect(handle().getAttribute('aria-disabled')).toBeNull();
+      expect(handle().getAttribute('aria-label')).toBe(NG_TABLE_DEFAULT_LABELS.rowDragHandle);
 
       await setInput('rowDrag', false);
+      expect(el(fixture).querySelector('.ngt-row-handle')).toBeNull();
       expect(component.moveRow(ROWS[2], ROWS[0], 'before')).toBe(true);
     });
   });

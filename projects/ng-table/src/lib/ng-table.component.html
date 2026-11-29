@@ -371,8 +371,9 @@
                 <td [attr.aria-colindex]="columnLayout.ariaColIndex(columnLayout.rowDragColumnId)" [class]="lead.cls" [style.inset-inline-start.px]="lead.start" class="cdk-cell row-drag-cell" role="cell">
                   @if (!render.pinInfo(row)) {
                     <button (click)="rowMove.onRowHandleClick($event, row)" (dragend)="rowMove.onRowDragEnd()" (dragstart)="rowMove.onRowDragStart($event, row)"
-                            (keydown)="rowMove.onRowHandleKeydown($event, row)" [attr.aria-label]="effectiveLabels().rowDragHandle" [attr.aria-pressed]="rowMove.isRowPicked(row)"
-                            [title]="effectiveLabels().rowDragHandle" class="ngt-row-handle" draggable="true" type="button">
+                            (keydown)="rowMove.onRowHandleKeydown($event, row)" [attr.aria-disabled]="columnLayout.rowDragBlocked() ? 'true' : null"
+                            [attr.aria-label]="rowMove.handleLabel()" [attr.aria-pressed]="rowMove.isRowPicked(row)" [attr.draggable]="columnLayout.rowDragBlocked() ? 'false' : 'true'"
+                            [class.ngt-row-handle--blocked]="!!columnLayout.rowDragBlocked()" [title]="rowMove.handleLabel()" class="ngt-row-handle" type="button">
                       <ng-table-icon aria-hidden="true" name="drag_indicator"/>
                     </button>
                   }

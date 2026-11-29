@@ -968,7 +968,7 @@ Les champs sont envoyés par leur `id` (les `accessor` ne servent pas). Chaque c
 Une poignée (⋮⋮) en tête de chaque ligne. Glissez-la sur une autre ligne : un trait indique si la ligne sera placée avant (moitié haute) ou après (moitié basse). Au clavier, **Alt + ↑ / ↓** sur la poignée monte ou descend la ligne d'un cran. La zone défile toute seule quand on glisse près de son bord.
 
 - **La table ne réordonne pas vos données.** `(rowMoved)` donne `{row, target, position, fromIndex, toIndex, rows}` : `rows` est la liste complète dans le nouvel ordre, à réinjecter dans `[rows]`. Les éditions de cellules et les transactions déjà appliquées y sont comprises.
-- **Actif** en mode local, sans tri ni regroupement (l'ordre est alors celui de `[rows]`). Avec un filtre, l'ordre complet est calculé par rapport aux lignes visibles. Les lignes épinglées n'ont pas de poignée.
+- **Actif** en mode local, sans tri ni regroupement (l'ordre est alors celui de `[rows]`). Avec un tri ou un regroupement, les poignées restent visibles mais inactives, et leur info-bulle dit pourquoi (libellés `rowDragBlockedSorted`, `rowDragBlockedGrouped`) ; elles redeviennent actives dès que le tri ou le regroupement est retiré. Avec un filtre, l'ordre complet est calculé par rapport aux lignes visibles. Les lignes épinglées n'ont pas de poignée.
 - `moveRow(row, target, 'before' | 'after')` fait la même chose par programme. Un lecteur d'écran annonce la nouvelle position.
 
 ### Étape 10duodecies — Barre d'état et panneau latéral

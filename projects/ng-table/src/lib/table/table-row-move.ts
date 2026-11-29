@@ -2,6 +2,7 @@ import {signal} from '@angular/core';
 import {dropPositionFor, moveRow, RowDropPosition} from '../row-drag';
 import {isDataItem} from './internals';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableColumnLayout} from './table-column-layout';
 import type {TableData} from './table-data';
 import type {TableFocus} from './table-focus';
 import type {TablePaging} from './table-paging';
@@ -9,6 +10,7 @@ import type {TableRender} from './table-render';
 
 /** Ce que `TableRowMove` lit de la table et des autres classes de `lib/table/`. */
 export type TableRowMoveHost<T> = Pick<NgTableComponent<T>, 'announce' | 'effectiveLabels' | 'hostElement' | 'rowMoved'> & {
+  readonly columnLayout: Pick<TableColumnLayout<T>, 'rowDragBlocked'>;
   readonly data: Pick<TableData<T>, 'rowKey' | 'syncedStore'>;
   readonly focus: Pick<TableFocus<T>, 'refocusAfterRender'>;
   readonly paging: Pick<TablePaging<T>, 'displayedRows'>;
@@ -35,6 +37,10 @@ export class TableRowMove<T> {
   }
 
   onRowDragStart(event: DragEvent, row: T): void {
+    if (this.table.columnLayout.rowDragBlocked()) {
+      event.preventDefault(); // liste triée ou regroupée : rien à glisser
+      return;
+    }
     const key = this.table.data.rowKey(row);
     this.draggingRow.set({key});
     if (event.dataTransfer) {
@@ -115,8 +121,27 @@ export class TableRowMove<T> {
    * d'une autre ligne l'y dépose (avant elle en remontant, après elle en descendant). Un second clic sur la même
    * poignée annule.
    */
+  /** Texte de la poignée : comment déplacer la ligne, ou pourquoi ce n'est pas possible pour l'instant. */
+  handleLabel(): string {
+    const labels = this.table.effectiveLabels();
+    const blocked = this.table.columnLayout.rowDragBlocked();
+    return blocked === 'grouped' ? labels.rowDragBlockedGrouped : blocked === 'sorted' ? labels.rowDragBlockedSorted : labels.rowDragHandle;
+  }
+
+  /** Déplacement impossible (liste triée ou regroupée) : on l'annonce, et on renvoie `true` pour ne rien faire d'autre. */
+  private announceBlocked(): boolean {
+    if (!this.table.columnLayout.rowDragBlocked()) {
+      return false;
+    }
+    this.table.announce([this.handleLabel()]);
+    return true;
+  }
+
   onRowHandleClick(event: Event, row: T): void {
     event.stopPropagation();
+    if (this.announceBlocked()) {
+      return;
+    }
     const labels = this.table.effectiveLabels();
     const picked = this.pickedRowKey();
     const key = this.table.data.rowKey(row);
@@ -144,6 +169,9 @@ export class TableRowMove<T> {
     }
     event.preventDefault();
     event.stopPropagation();
+    if (this.announceBlocked()) {
+      return;
+    }
     const displayed = this.table.paging.displayedRows();
     const index = displayed.indexOf(row);
     const neighbour = displayed[index + (event.key === 'ArrowUp' ? -1 : 1)];

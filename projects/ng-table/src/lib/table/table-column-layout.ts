@@ -93,7 +93,7 @@ export class TableColumnLayout<T> {
     const sides = this.pinnedSides();
     const visible = this.visibleColumns();
     const ids = [
-      ...(this.rowDragActive() ? [this.rowDragColumnId] : []),
+      ...(this.rowDragShown() ? [this.rowDragColumnId] : []),
       ...(this.detailToggleActive() ? [this.detailToggleColumnId] : []),
       ...(this.table.rowSelectionEnabled() ? [this.selectionColumnId] : []),
       ...visible.filter((column) => sides.get(column.id) === 'left').map((column) => column.id),
@@ -164,13 +164,26 @@ export class TableColumnLayout<T> {
     return [...(this.detailToggleActive() ? [this.detailToggleColumnId] : []), ...(this.table.rowSelectionEnabled() ? [this.selectionColumnId] : [])];
   }
 
-  /** Le glisser-déposer de lignes est actif : demandé, en mode local, sans tri ni regroupement. */
-  private readonly rowDragActive = computed(
-    () => this.table.rowDrag() && this.table.dataMode() === 'local' && !this.table.tree.active() && !this.table.groupBy() && !this.table.sorting.sortStates().some((sort) => !!sort.direction),
-  );
+  /** La colonne des poignées de ligne est affichée : déplacement demandé, en mode local, hors données en arbre. */
+  private readonly rowDragShown = computed(() => this.table.rowDrag() && this.table.dataMode() === 'local' && !this.table.tree.active());
+
+  /**
+   * Pourquoi une ligne ne peut pas être déplacée alors que les poignées sont affichées : la liste est regroupée ou
+   * triée, et c'est le regroupement ou le tri qui décide de l'ordre. `null` : le déplacement est possible. Les
+   * poignées restent visibles, inactives, et disent cette raison, plutôt que de disparaître sans explication.
+   */
+  readonly rowDragBlocked = computed<'grouped' | 'sorted' | null>(() => {
+    if (!this.rowDragShown()) {
+      return null;
+    }
+    if (this.table.groupBy()) {
+      return 'grouped';
+    }
+    return this.table.sorting.sortStates().some((sort) => !!sort.direction) ? 'sorted' : null;
+  });
 
   readonly displayedColumnIds = computed(
-    () => (this.rowDragActive() ? [this.rowDragColumnId, ...this.baseDisplayedColumnIds()] : this.baseDisplayedColumnIds()),
+    () => (this.rowDragShown() ? [this.rowDragColumnId, ...this.baseDisplayedColumnIds()] : this.baseDisplayedColumnIds()),
     {equal: (a, b) => a.length === b.length && a.every((id, index) => id === b[index])},
   );
 
@@ -260,7 +273,7 @@ export class TableColumnLayout<T> {
     const widths = this.columnWidths();
     const columnsTotal = this.visibleColumns().reduce(
       (total, column) => total + (widths[column.id] ?? column.widthPx ?? column.minWidthPx ?? DEFAULT_MIN_COLUMN_WIDTH_PX),
-      (this.table.rowSelectionEnabled() ? SELECTION_COLUMN_WIDTH_PX : 0) + (this.rowDragActive() ? ROW_DRAG_COLUMN_WIDTH_PX : 0),
+      (this.table.rowSelectionEnabled() ? SELECTION_COLUMN_WIDTH_PX : 0) + (this.rowDragShown() ? ROW_DRAG_COLUMN_WIDTH_PX : 0),
     );
     return Math.max(this.table.minTableWidthPx(), columnsTotal);
   });
