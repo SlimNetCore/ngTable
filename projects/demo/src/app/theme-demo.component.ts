@@ -327,10 +327,13 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
         <div class="bar">
           <label>
             <span class="hint">Partir d'un thème tout fait&nbsp;: </span>
-            <select (change)="applyPreset($any($event.target).value); $any($event.target).value = ''" aria-label="Thème tout fait">
-              <option value="">Choisir…</option>
+            <!-- La liste montre le thème en cours ; dès qu'un jeton est réglé à la main, elle dit « Personnalisé ». -->
+            <select (change)="applyPreset($any($event.target).value)" aria-label="Thème tout fait">
+              @if (currentPreset() === '') {
+                <option selected value="">Personnalisé</option>
+              }
               @for (preset of presets; track preset.name) {
-                <option [value]="preset.name">{{ preset.name }}</option>
+                <option [selected]="preset.name === currentPreset()" [value]="preset.name">{{ preset.name }}</option>
               }
             </select>
           </label>
@@ -610,6 +613,16 @@ export class ThemeDemoComponent {
     this.overrides.update((current) => ({...current, [this.mode()]: {}}));
     this.status.set('Thème rétabli.');
   }
+
+  /** Thème tout fait dont les réglages sont exactement ceux en cours, en clair et en sombre ; `''` s'il n'y en a pas. */
+  protected readonly currentPreset = computed(() => {
+    const same = (a: Record<string, string>, b: Record<string, string>): boolean => {
+      const keys = Object.keys(a);
+      return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+    };
+    const current = this.overrides();
+    return PRESETS.find((preset) => same(preset.light, current.light) && same(preset.dark, current.dark))?.name ?? '';
+  });
 
   protected applyPreset(name: string): void {
     const preset = PRESETS.find((candidate) => candidate.name === name);

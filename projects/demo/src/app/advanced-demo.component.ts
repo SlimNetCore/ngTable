@@ -15,6 +15,7 @@ import {
 } from '@sbourahla/ng-table';
 import {NgTableUrlStateDirective} from '@sbourahla/ng-table/router';
 import {PageBarComponent} from './page-bar.component';
+import {CommandeFicheComponent} from './commande-fiche.component';
 import {CLIENTS, Commande, CommandeStatut, generateCommandes, STATUT_LABELS, STATUT_OPTIONS} from './demo-data';
 
 type CellTemplate = NgTableColumn<Commande>['cellTemplate'];
@@ -34,6 +35,7 @@ function addDays(isoDay: string, days: number): string {
   selector: 'app-advanced-demo',
   imports: [
     NgTableComponent,
+    CommandeFicheComponent,
     NgTableUrlStateDirective,
     MatSlideToggleModule,
     MatButtonToggleModule,
@@ -43,7 +45,6 @@ function addDays(isoDay: string, days: number): string {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
-    .detail { padding: 8px 16px; color: var(--demo-muted); line-height: 1.5; }
     .actions { display: flex; gap: 2px; }
     .actions button { --mat-icon-button-state-layer-size: 32px; width: 32px; height: 32px; padding: 4px; }
     .loader { display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--demo-accent); font-weight: 500; }
@@ -155,6 +156,7 @@ function addDays(isoDay: string, days: number): string {
       [detailRowAccordion]="true"
       [detailRowMode]="detailPanel() ? 'panel' : 'row'"
       [detailPanelStorageKey]="rememberPanelWidth() ? 'ng-table-demo-detail-panel' : null"
+      [detailPanelFollowFocus]="panelFollowsKeyboard()"
       [mobileLayout]="mobileCards() ? 'cards' : 'table'"
       [rowContextMenuEnabled]="contextMenu()"
       [rowContextMenuTemplate]="contextMenuTpl"
@@ -239,11 +241,9 @@ function addDays(isoDay: string, days: number): string {
       </span>
     </ng-template>
 
+    <!-- La même fiche que dans le bac à sable et l'onglet Nouveautés : encadrée sous la ligne, nue dans le panneau. -->
     <ng-template #detailTpl let-row>
-      <div class="detail">
-        <strong>{{ row.reference }}</strong> — {{ row.client }}, {{ row.montant }} € HT.<br/>
-        {{ row.description }}
-      </div>
+      <app-commande-fiche [commande]="row" [encadree]="!detailPanel()"/>
     </ng-template>
 
     <ng-template #contextMenuTpl let-row>
@@ -301,6 +301,7 @@ export class AdvancedDemoComponent {
   protected readonly detailRows = signal(true);
   protected readonly detailPanel = signal(false);
   protected readonly rememberPanelWidth = signal(true);
+  protected readonly panelFollowsKeyboard = signal(true);
   protected readonly mobileCards = signal(false);
   protected readonly contextMenu = signal(true);
   protected readonly columnsMenu = signal(true);
@@ -329,6 +330,7 @@ export class AdvancedDemoComponent {
     {label: 'Barre d’actions de sélection', value: this.actionBar},
     {label: 'Ligne détail', value: this.detailRows},
     {label: 'Détail en panneau latéral', value: this.detailPanel},
+    {label: 'Le panneau suit les flèches du clavier', value: this.panelFollowsKeyboard},
     {label: 'Retenir la largeur du panneau (stockage local)', value: this.rememberPanelWidth},
     {label: 'Cartes sur écran étroit', value: this.mobileCards},
     {label: 'Menu contextuel', value: this.contextMenu},

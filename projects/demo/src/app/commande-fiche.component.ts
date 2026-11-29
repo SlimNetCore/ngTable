@@ -73,8 +73,9 @@ const JOUR = 86_400_000;
       width: 46px;
       height: 46px;
       border-radius: 50%;
-      background: var(--ngt-primary-soft, rgba(47, 111, 168, 0.14));
-      color: var(--ngt-primary, #2f6fa8);
+      /* Accent plein et texte prévu pour lui : le contraste tient quel que soit le thème. */
+      background: var(--ngt-primary, #2f6fa8);
+      color: var(--ngt-on-primary, #ffffff);
       font-weight: 700;
     }
 

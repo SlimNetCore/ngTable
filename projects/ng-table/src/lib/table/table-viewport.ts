@@ -114,7 +114,7 @@ export class TableViewport<T> {
         this.layoutObserved.delete(row);
       }
     }
-    for (const row of [wrap, ...wrap.querySelectorAll('thead > tr, tfoot > tr, tbody > tr:not(.spacer-row)')]) {
+    for (const row of [wrap, ...wrap.querySelectorAll(':scope > table > thead > tr, :scope > table > tfoot > tr, :scope > table > tbody > tr:not(.spacer-row)')]) {
       if (!this.layoutObserved.has(row)) {
         this.layoutObserved.add(row);
         observer.observe(row); // premier appel une fois la mise en page faite : c'est lui qui mesure la ligne entrante
@@ -152,7 +152,9 @@ export class TableViewport<T> {
   private measureRowHeights(wrap: HTMLElement, range: VirtualRange | null): number {
     const measured: number[] = [];
     let current = -1;
-    for (const row of wrap.querySelectorAll<HTMLElement>('tbody > tr')) {
+    // Les lignes de la grille seulement : un gabarit de détail peut contenir sa propre table, dont les lignes
+    // seraient sinon comptées comme des lignes détail de plus.
+    for (const row of wrap.querySelectorAll<HTMLElement>(':scope > table > tbody > tr')) {
       if (row.classList.contains('spacer-row') || row.hasAttribute('data-ngt-pin') || row.hasAttribute('data-ngt-group-extra')) {
         continue;
       }
