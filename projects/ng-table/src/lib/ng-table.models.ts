@@ -282,6 +282,12 @@ export interface NgTableColumn<T> {
    * en `'wrap'` (le défaut `'truncate'` les forcerait sur une seule ligne).
    */
   textOverflow?: 'truncate' | 'wrap';
+  /**
+   * Ne montre le contenu de la cellule qu'au survol de la ligne, quand le focus est dans la ligne ou quand elle est
+   * sélectionnée. Pour une colonne de boutons d'action, qui alourdit la liste si elle est toujours visible. Sur un
+   * écran tactile et en cartes, le contenu reste visible.
+   */
+  revealOnHover?: boolean;
   sortValueAccessor?: (row: T) => string | number | boolean | Date | null | undefined;
   filter?: NgTableFilterConfig;
   filterPredicate?: (row: T, filterValue: string) => boolean;

@@ -501,6 +501,7 @@ filteredTotal = signal(0);   // total APRÈS filtres : seul ng-table le connaît
     },
     {
       id: 'actions',
+      revealOnHover: true,
       header: 'Actions',
       valueAccessor: () => '',
       cellTemplate: this.actionsCell() as CellTemplate,

@@ -1668,6 +1668,79 @@
   min-width: 0;
 }
 
+/* Densité aérée : lignes de 60 px et en-têtes de 64 px. */
+.ng-table.ngt-density-comfortable td.cdk-cell {
+  height: var(--ngt-row-height-comfortable, 60px);
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+.ng-table.ngt-density-comfortable th.cdk-header-cell {
+  height: var(--ngt-header-height-comfortable, 64px);
+}
+
+/* État vide : une icône, un titre, et après un filtre sans résultat une aide et le bouton de réinitialisation. */
+.ngt-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 20px 8px;
+}
+
+.ngt-empty__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  background: var(--ngt-surface-soft, var(--app-surface-soft, #f1f5f9));
+  color: var(--ngt-text-muted, var(--app-muted, #5f7080));
+}
+
+.ngt-empty__title {
+  margin: 0;
+  color: var(--ngt-text, var(--app-text, #14212b));
+  font-weight: 600;
+}
+
+.ngt-empty__hint {
+  max-width: 44ch;
+  font-size: 0.875rem;
+}
+
+.ngt-empty .no-data-cell__action {
+  margin-top: 6px;
+}
+
+/* Colonne révélée au survol (`revealOnHover`) : son contenu apparaît quand la ligne est survolée, contient le
+   focus ou est sélectionnée. Il reste dans l'ordre de tabulation, donc atteignable au clavier. */
+.ng-table tr.data-row > td.ngt-reveal > .cell-content {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.ng-table tr.data-row:hover > td.ngt-reveal > .cell-content,
+.ng-table tr.data-row:focus-within > td.ngt-reveal > .cell-content,
+.ng-table tr.data-row.ngt-row-selected > td.ngt-reveal > .cell-content,
+.ng-table.ngt-cards tr.data-row > td.ngt-reveal > .cell-content {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .ng-table tr.data-row > td.ngt-reveal > .cell-content {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ng-table tr.data-row > td.ngt-reveal > .cell-content {
+    transition: none;
+  }
+}
+
 /* Vue en cartes ([mobileLayout]="'cards'", table à l'étroit). Le balisage reste celui de la table, avec ses rôles
    explicites (row, cell) : seul l'affichage change. Chaque cellule porte le titre de sa colonne dans `data-label`. */
 .ng-table.ngt-cards {
@@ -2611,7 +2684,6 @@ ng-table:dir(rtl) {
 /* État vide dû aux filtres : message et bouton de réinitialisation. */
 .no-data-cell__text {
   display: block;
-  margin-bottom: 10px;
 }
 
 /* Texte trouvé par la recherche globale ([highlightSearch]) : fond coloré ET gras, pour ne pas dépendre de la couleur seule. */

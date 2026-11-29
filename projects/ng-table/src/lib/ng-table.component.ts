@@ -1,9 +1,9 @@
-import {CommonModule} from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
+  forwardRef,
   ElementRef,
   HostListener,
   inject,
@@ -19,21 +19,21 @@ import {
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
-import {NgTableIconComponent} from './ng-table-icon.component';
-import {NgTableMenuComponent, NgTableMenuTriggerDirective} from './ng-table-menu';
-import {NgTableCheckboxComponent} from './ng-table-checkbox.component';
-import {NgTablePaginatorComponent} from './ng-table-paginator.component';
+import {NgTableMenuTriggerDirective} from './ng-table-menu';
+import {NG_TABLE} from './table/table-host.token';
+import {TABLE_PART_IMPORTS} from './table/table-part-imports';
+import {NgTableToolbarComponent} from './table/table-toolbar.component';
+import {NgTableGroupPanelComponent} from './table/table-group-panel.component';
+import {NgTableActiveFiltersComponent} from './table/table-active-filters.component';
+import {NgTableSidePanelComponent} from './table/table-side-panel.component';
+import {NgTableDetailPanelComponent} from './table/table-detail-panel.component';
+import {NgTableSelectionBarComponent} from './table/table-selection-bar.component';
+import {NgTableStatusBarComponent} from './table/table-status-bar.component';
 import {Dir, Directionality} from '@angular/cdk/bidi';
-import {NgTableTooltipDirective} from './tooltip.directive';
-import {ColumnFilterRendererComponent} from './column-filter-renderer.component';
-import {DynamicFilterHostComponent} from './dynamic-filter-host.component';
-import {TruncateTooltipDirective} from './truncate-tooltip.directive';
 import {NgTableTheme} from './theme';
 import {NgTableFilterGroup} from './advanced-filter';
 import {NgTableTone} from './cell-format';
-import {NgTableCellFormatComponent} from './ng-table-cell-format.component';
 import {NgTableRowTransaction, NgTableTransactionResult} from './live-rows';
-import {NgTableSparklineComponent} from './ng-table-sparkline.component';
 import {RowDropPosition} from './row-drag';
 import {NgTableExportFormat} from './export-writers';
 import {ComputeWorkerLike} from './compute-worker-client';
@@ -113,19 +113,17 @@ const NBSP = String.fromCharCode(160);
 @Component({
   selector: 'ng-table',
   imports: [
-    CommonModule,
-    NgTableMenuComponent,
-    NgTableMenuTriggerDirective,
-    NgTablePaginatorComponent,
-    NgTableCheckboxComponent,
-    NgTableIconComponent,
-    NgTableTooltipDirective,
-    ColumnFilterRendererComponent,
-    DynamicFilterHostComponent,
-    TruncateTooltipDirective,
-    NgTableSparklineComponent,
-    NgTableCellFormatComponent,
+    TABLE_PART_IMPORTS,
+    NgTableToolbarComponent,
+    NgTableGroupPanelComponent,
+    NgTableActiveFiltersComponent,
+    NgTableSidePanelComponent,
+    NgTableDetailPanelComponent,
+    NgTableSelectionBarComponent,
+    NgTableStatusBarComponent,
   ],
+  // Les parties du gabarit (barre d'outils, panneaux, barres) retrouvent la table par ce jeton.
+  providers: [{provide: NG_TABLE, useExisting: forwardRef(() => NgTableComponent)}],
   templateUrl: './ng-table.component.html',
   styleUrls: ['./theme.css', './buttons.css', './ng-table.component.css'],
   host: {'[attr.data-ngt-theme]': 'theme()'},
@@ -165,8 +163,13 @@ export class NgTableComponent<T = any> implements OnDestroy {
   readonly ariaLabel = input<string | null>(null);
   /** Message affiché quand `rows()` est vide (ou vide après filtrage en mode local). */
   readonly emptyLabel = input<string | null>(null);
-  /** Densité des lignes : `compact` réduit la hauteur des lignes et de l'en-tête. */
-  readonly density = input<'default' | 'compact'>('default');
+  /**
+   * Contenu de l'état vide, à la place de l'icône et du texte par défaut. Le contexte dit pourquoi la liste est
+   * vide : `filtered` vaut `true` quand un filtre ou une recherche ne laisse aucune ligne.
+   */
+  readonly emptyTemplate = input<TemplateRef<{$implicit: boolean; filtered: boolean}> | null>(null);
+  /** Densité des lignes : `compact` réduit la hauteur des lignes et de l'en-tête, `comfortable` l'augmente. */
+  readonly density = input<'default' | 'compact' | 'comfortable'>('default');
   /** Une ligne sur deux a un fond légèrement différent (jeton `--ngt-row-alt-bg`). Stable au défilement virtuel. */
   readonly striped = input(false);
   /**

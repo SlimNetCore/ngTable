@@ -30,6 +30,8 @@ export interface NgTableLabels {
   noData: string;
   /** Liste vide à cause des filtres ou de la recherche (un bouton propose de les réinitialiser). */
   noDataFiltered: string;
+  /** Sous `noDataFiltered` : ce que l'utilisateur peut faire. */
+  noDataFilteredHint: string;
   /** Nom accessible d'une note en étoiles (`cell: {type: 'rating'}`) ; `{value}` et `{max}`. */
   ratingLabel: string;
   /** Constructeur de filtres avancés (`ng-table-filter-builder`). */
@@ -298,6 +300,7 @@ export const NG_TABLE_DEFAULT_LABELS: NgTableLabels = {
   search: 'Rechercher',
   noData: 'Aucune donnée',
   noDataFiltered: 'Aucune ligne ne correspond aux filtres',
+  noDataFilteredHint: 'Modifiez ou réinitialisez les filtres pour voir des lignes.',
   ratingLabel: '{value} sur {max}',
   filterBuilderLabel: 'Filtre avancé',
   filterBuilderAll: 'Toutes les conditions (ET)',
@@ -502,6 +505,7 @@ export const NG_TABLE_LABELS_EN: NgTableLabels = {
   search: 'Search',
   noData: 'No data',
   noDataFiltered: 'No rows match the filters',
+  noDataFilteredHint: 'Change or reset the filters to see rows.',
   ratingLabel: '{value} out of {max}',
   filterBuilderLabel: 'Advanced filter',
   filterBuilderAll: 'All conditions (AND)',

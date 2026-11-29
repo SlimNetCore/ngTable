@@ -1,0 +1,74 @@
+@if (table.sidePanel() && table.sidePanelOpen()) {
+  <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -- seul Échap ferme, géré par keydown -->
+  <aside (keydown.escape)="table.sidePanelOpen.set(false)" [attr.aria-label]="table.effectiveLabels().sidePanelTitle"
+         [class.ngt-side-panel--docked]="table.sidePanelPinned()" class="ngt-side-panel">
+    <div class="ngt-side-panel__tabs">
+      <!-- Motif « tabs » : la liste ne contient que les onglets (épingler et fermer sont à côté), un seul est dans
+           l'ordre de tabulation, les flèches passent de l'un à l'autre, chacun désigne le contenu qu'il commande. -->
+      <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -- délégation : ce sont les onglets qui reçoivent le focus -->
+      <div (keydown)="table.panel.onTabsKeydown($event)" [attr.aria-label]="table.effectiveLabels().sidePanelTitle" class="ngt-side-panel__tablist" role="tablist">
+        <button (click)="table.panel.tab.set('columns')" [attr.aria-controls]="table.panel.id + '-panel'" [attr.aria-selected]="table.panel.tab() === 'columns'"
+                [attr.tabindex]="table.panel.tab() === 'columns' ? 0 : -1" [class.ngt-side-panel__tab--on]="table.panel.tab() === 'columns'"
+                [id]="table.panel.id + '-tab-columns'" class="ngt-side-panel__tab" role="tab" type="button">
+          {{ table.effectiveLabels().sidePanelColumns }}
+        </button>
+        <button (click)="table.panel.tab.set('filters')" [attr.aria-controls]="table.panel.id + '-panel'" [attr.aria-selected]="table.panel.tab() === 'filters'"
+                [attr.tabindex]="table.panel.tab() === 'filters' ? 0 : -1" [class.ngt-side-panel__tab--on]="table.panel.tab() === 'filters'"
+                [id]="table.panel.id + '-tab-filters'" class="ngt-side-panel__tab" role="tab" type="button">
+          {{ table.effectiveLabels().sidePanelFilters }}
+          @if (table.filtering.activeFilterSummaries().length > 0) {
+            <span class="ngt-side-panel__badge">{{ table.filtering.activeFilterSummaries().length }}</span>
+          }
+        </button>
+      </div>
+      <button (click)="table.sidePanelPinned.set(!table.sidePanelPinned())" [attr.aria-label]="table.effectiveLabels().sidePanelPin"
+              [attr.aria-pressed]="table.sidePanelPinned()" [class.ngt-side-panel__pin--on]="table.sidePanelPinned()"
+              [title]="table.effectiveLabels().sidePanelPin" class="ngt-side-panel__pin" type="button">
+        <ng-table-icon aria-hidden="true" name="push_pin"/>
+      </button>
+      <button (click)="table.sidePanelOpen.set(false)" [attr.aria-label]="table.effectiveLabels().sidePanelClose"
+              [title]="table.effectiveLabels().sidePanelClose" class="ngt-side-panel__close" type="button">
+        <ng-table-icon aria-hidden="true" name="close"/>
+      </button>
+    </div>
+    <div [attr.aria-labelledby]="table.panel.id + '-tab-' + table.panel.tab()" [id]="table.panel.id + '-panel'" class="ngt-side-panel__body" role="tabpanel">
+      @if (table.panel.tab() === 'columns') {
+        @for (column of table.columnLayout.columnsMenuItems(); track column.id) {
+          <div class="ngt-side-panel__column">
+            <ng-table-checkbox (checkedChange)="table.columnLayout.onToggleColumnVisibility(column.id, $event.checked)" [checked]="table.columnLayout.isColumnVisible(column.id)"
+                          class="ngt-side-panel__item">
+              {{ column.header }}
+            </ng-table-checkbox>
+            <button (click)="table.columnLayout.toggleReferenceColumn(column)"
+                    [attr.aria-label]="(table.columnLayout.isReferenceColumn(column) ? table.effectiveLabels().unsetReferenceColumn : table.effectiveLabels().setReferenceColumn).replace('{column}', column.header)"
+                    [attr.aria-pressed]="table.columnLayout.isReferenceColumn(column)" [class.reference-pin--on]="table.columnLayout.isReferenceColumn(column)"
+                    [disabled]="!table.columnLayout.isColumnVisible(column.id)"
+                    [title]="(table.columnLayout.isReferenceColumn(column) ? table.effectiveLabels().unsetReferenceColumn : table.effectiveLabels().setReferenceColumn).replace('{column}', column.header)"
+                    class="reference-pin" ngt-icon-button type="button">
+              <ng-table-icon aria-hidden="true" name="push_pin"/>
+            </button>
+          </div>
+        }
+      } @else {
+        @for (summary of table.filtering.activeFilterSummaries(); track summary.columnId) {
+          <div class="ngt-side-panel__filter">
+            <span class="active-filter-chip__field">{{ summary.label }}</span>
+            <span class="active-filter-chip__value">{{ summary.value }}</span>
+            <button (click)="table.filtering.clearFilter(summary.columnId)" [attr.aria-label]="table.filtering.clearFilterLabel(summary.label)"
+                    class="active-filter-chip__clear" ngt-icon-button type="button">
+              <ng-table-icon aria-hidden="true" name="close"/>
+            </button>
+          </div>
+        } @empty {
+          <p class="ngt-side-panel__empty">{{ table.effectiveLabels().sidePanelNoFilters }}</p>
+        }
+        @if (table.filtering.activeFilterSummaries().length > 0) {
+          <button (click)="table.filtering.clearAllFilters()" ngt-stroked-button type="button">
+            <ng-table-icon aria-hidden="true" name="filter_alt_off"/>
+            {{ table.effectiveLabels().resetFiltersButton }}
+          </button>
+        }
+      }
+    </div>
+  </aside>
+}

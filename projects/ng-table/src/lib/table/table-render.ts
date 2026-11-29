@@ -35,6 +35,8 @@ interface RenderCell<T> {
   spacer: 'left' | 'right' | null;
   /** Classes d'une cellule du corps (`cdk-column-…`, plus celles d'une colonne figée). */
   cls: string;
+  /** `cls`, plus ce qui ne vaut que pour une cellule de ligne de données (`revealOnHover`). */
+  bodyCls: string;
   /** Classes d'une cellule d'en-tête collant, de ligne de totaux collante, d'en-tête de groupe. */
   headCls: string;
   footCls: string;
@@ -223,6 +225,7 @@ export class TableRender<T> {
       column,
       spacer,
       cls: base + stickyCls,
+      bodyCls: base + stickyCls + (column.revealOnHover ? ' ngt-reveal' : ''),
       headCls: `${base}${stickyCls} cdk-table-sticky cdk-table-sticky-border-elem-top`,
       footCls: `${base}${stickyCls} cdk-table-sticky cdk-table-sticky-border-elem-bottom`,
       groupCls: this.columnCssClass(`__group__${id}`) + (spacer ? ' col-spacer-cell' : '') + stickyCls,

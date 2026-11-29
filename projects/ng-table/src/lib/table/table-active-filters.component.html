@@ -1,0 +1,31 @@
+@if (table.showActiveFiltersBar() && table.filtering.activeFilterSummaries().length > 0) {
+  <div class="active-filters-bar">
+    <span class="active-filters-bar__label">
+      <ng-table-icon aria-hidden="true" name="filter_alt"/>
+      {{ table.effectiveLabels().activeFilters }}
+    </span>
+
+    <div class="active-filters-bar__chips">
+      @for (summary of table.filtering.activeFilterSummaries(); track summary.columnId) {
+        <span class="active-filter-chip">
+          <span class="active-filter-chip__field">{{ summary.label }}</span>
+          <span class="active-filter-chip__value">{{ summary.value }}</span>
+          <button
+            (click)="table.filtering.clearFilter(summary.columnId)"
+            [attr.aria-label]="table.filtering.clearFilterLabel(summary.label)"
+            class="active-filter-chip__clear"
+            ngt-icon-button
+            type="button"
+          >
+            <ng-table-icon aria-hidden="true" name="close"/>
+          </button>
+        </span>
+      }
+    </div>
+
+    <button (click)="table.filtering.clearAllFilters()" class="active-filters-bar__reset" ngt-stroked-button type="button">
+      <ng-table-icon aria-hidden="true" name="filter_alt_off"/>
+      {{ table.effectiveLabels().resetFiltersButton }}
+    </button>
+  </div>
+}
