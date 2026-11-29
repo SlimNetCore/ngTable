@@ -15,19 +15,20 @@
       <button (click)="table.detail.showPanelNeighbour(-1)" [attr.aria-label]="table.effectiveLabels().detailPanelPrevious"
               [disabled]="!table.detail.canShowPanelNeighbour(-1)" [title]="table.effectiveLabels().detailPanelPrevious"
               class="ngt-detail-panel__button ngt-detail-panel__button--previous" type="button">
-        <ng-table-icon aria-hidden="true" name="expand_more"/>
+        <ng-table-icon aria-hidden="true" name="north"/>
       </button>
       <button (click)="table.detail.showPanelNeighbour(1)" [attr.aria-label]="table.effectiveLabels().detailPanelNext"
               [disabled]="!table.detail.canShowPanelNeighbour(1)" [title]="table.effectiveLabels().detailPanelNext"
               class="ngt-detail-panel__button ngt-detail-panel__button--next" type="button">
-        <ng-table-icon aria-hidden="true" name="expand_more"/>
+        <ng-table-icon aria-hidden="true" name="south"/>
       </button>
+      <span aria-hidden="true" class="ngt-detail-panel__separator"></span>
       <button (click)="table.detail.togglePanelMaximized()"
               [attr.aria-label]="table.detailPanelMaximized() ? table.effectiveLabels().detailPanelRestore : table.effectiveLabels().detailPanelMaximize"
               [attr.aria-pressed]="table.detailPanelMaximized()"
               [title]="table.detailPanelMaximized() ? table.effectiveLabels().detailPanelRestore : table.effectiveLabels().detailPanelMaximize"
               class="ngt-detail-panel__button ngt-detail-panel__button--maximize" type="button">
-        <ng-table-icon [name]="table.detailPanelMaximized() ? 'unfold_less' : 'unfold_more'" aria-hidden="true"/>
+        <ng-table-icon [name]="table.detailPanelMaximized() ? 'close_fullscreen' : 'open_in_full'" aria-hidden="true"/>
       </button>
       <button (click)="table.detail.closePanel()" [attr.aria-label]="table.effectiveLabels().detailPanelClose" [title]="table.effectiveLabels().detailPanelClose"
               class="ngt-detail-panel__button ngt-detail-panel__button--close" type="button">

@@ -111,9 +111,31 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
        chaque réglage du bac à sable s'y voie. */
     .fiche {
       display: grid;
-      gap: 14px;
+      gap: 18px;
       color: var(--ngt-text, #14212b);
       font-size: 0.875rem;
+    }
+
+    /* Sous la ligne, le détail occupe toute la largeur de la table : on lui donne des marges, une largeur de lecture
+       et un cadre, au lieu de le laisser collé aux bords. Dans le panneau, c'est le panneau qui donne les marges. */
+    .fiche--ligne {
+      max-width: 920px;
+      margin: 16px 24px 20px 56px;
+      padding: 20px 24px;
+      border: 1px solid var(--ngt-border, rgba(20, 33, 43, 0.09));
+      border-radius: var(--ngt-radius-card, 10px);
+      background: var(--ngt-surface, #ffffff);
+    }
+
+    @media (max-width: 700px) {
+      .fiche--ligne {
+        margin: 12px;
+        padding: 16px;
+      }
+    }
+
+    .fiche--ligne .fiche__chiffre {
+      background: var(--ngt-surface-alt, #f8fafc);
     }
 
     .fiche__tete {
@@ -175,7 +197,7 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
     .fiche__chiffres {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-      gap: 8px;
+      gap: 12px;
       margin: 0;
     }
 
@@ -199,7 +221,7 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
     }
 
     .fiche__section {
-      margin: 0 0 6px;
+      margin: 0 0 8px;
       color: var(--ngt-text-muted, #4f6573);
       font-size: 0.75rem;
       font-weight: 700;
@@ -268,6 +290,7 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
+      padding-top: 4px;
     }
 
     .fiche__actions button {
@@ -605,7 +628,7 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
           <!-- Détail riche : en-tête, chiffres, texte, tendance, étapes et actions, pour juger un thème sur autre chose
                que des cellules. Le même gabarit sert sous la ligne et dans le panneau. -->
           <ng-template #detailTpl let-commande>
-            <article class="fiche">
+            <article [class.fiche--ligne]="detailMode() === 'row'" class="fiche">
               <header class="fiche__tete">
                 <span aria-hidden="true" class="fiche__avatar">{{ initiales(commande.client) }}</span>
                 <div>

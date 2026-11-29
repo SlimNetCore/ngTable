@@ -1915,8 +1915,23 @@
   cursor: default;
 }
 
-.ngt-detail-panel__button--previous ng-table-icon {
-  transform: rotate(180deg);
+/* Filet entre le parcours (précédent, suivant) et les boutons du panneau (agrandir, fermer). */
+.ngt-detail-panel__separator {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--ngt-border-strong, var(--app-border-strong, rgba(20, 33, 43, 0.2)));
+}
+
+.ngt-detail-panel__button[aria-pressed='true'] {
+  background: var(--ngt-hover-surface, var(--app-hover-surface, rgba(20, 33, 43, 0.06)));
+  color: var(--ngt-text, var(--app-text, #14212b));
+}
+
+.ngt-detail-panel__button ng-table-icon {
+  width: 20px;
+  height: 20px;
 }
 
 .ngt-detail-panel__body {
