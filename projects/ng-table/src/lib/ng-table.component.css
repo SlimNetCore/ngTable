@@ -1823,13 +1823,15 @@
   content: none;
 }
 
+/* La valeur occupe la place que le libellé laisse. Son texte suit `textOverflow` comme dans la table : sur une
+   ligne avec des points de suspension (et la bulle au survol ou au focus), ou entier sur plusieurs lignes. */
 .ng-table.ngt-cards > tbody > tr.data-row > td .cell-content {
+  flex: 0 1 auto;
   min-width: 0;
   justify-content: flex-end;
 }
 
-.ng-table.ngt-cards > tbody > tr.data-row > td .cell-text {
-  white-space: normal;
+.ng-table.ngt-cards > tbody > tr.data-row > td .cell-text--wrap {
   overflow-wrap: anywhere;
 }
 

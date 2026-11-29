@@ -61,7 +61,7 @@ test('Échap sur un bouton de la barre d’actions ferme sa bulle sans vider la 
 test('navigation par cellule : la cellule qui reçoit le focus n’est pas cachée sous l’en-tête collant (2.4.11)', async ({page}) => {
   await open(page, 'nouveautes');
   // Table n° 6 (poignée de recopie) : navigation par cellule active ; table n° 3 : 200 000 lignes, en-tête collant.
-  const table = page.locator('ng-table').nth(5);
+  const table = page.locator('ng-table').nth(8);
   await table.scrollIntoViewIfNeeded();
   const first = table.locator('tr.data-row').first().locator('td.cdk-column-quantite');
   await first.click();
@@ -228,7 +228,7 @@ test('sans glisser : une colonne se déplace et s’ajuste depuis le menu Colonn
 
 test('sans glisser : un clic sur la poignée de recopie, puis un clic sur la dernière cellule (2.5.7)', async ({page}) => {
   await open(page, 'nouveautes');
-  const table = page.locator('ng-table').nth(5);
+  const table = page.locator('ng-table').nth(8);
   await table.scrollIntoViewIfNeeded();
   const quantity = (row: number) => table.locator('tr.data-row').nth(row).locator('td.cdk-column-quantite');
   const quantities = () => table.locator('td.cdk-column-quantite').allInnerTexts().then((texts) => texts.map((text) => text.trim()));
@@ -246,7 +246,7 @@ test('sans glisser : un clic sur la poignée de recopie, puis un clic sur la der
 
 test('F8 va à la ligne repérée suivante et l’annonce ; Maj+F8 revient à la précédente (2.1.1)', async ({page}) => {
   await open(page, 'nouveautes');
-  const table = page.locator('ng-table').nth(4);
+  const table = page.locator('ng-table').nth(7);
   await table.scrollIntoViewIfNeeded();
   await table.locator('tr.data-row:not([data-ngt-pin]) td.cdk-column-reference').first().click();
   const amount = async () => Number((await table.locator('tr.data-row[data-ngt-located] td.cdk-column-montant').innerText()).trim());
@@ -312,7 +312,7 @@ test('ligne déplacée au clavier : le focus suit la poignée de la ligne (2.4.3
 
 test('défilement virtuel : Ctrl+Fin va à la dernière ligne de la liste, Ctrl+Début à la première (2.1.1)', async ({page}) => {
   await open(page, 'nouveautes');
-  const table = page.locator('ng-table').nth(4);
+  const table = page.locator('ng-table').nth(7);
   await table.scrollIntoViewIfNeeded();
   await table.locator('tr.data-row:not([data-ngt-pin]) td.cdk-column-reference').first().click();
   const total = Number(await table.locator('table').getAttribute('aria-rowcount'));

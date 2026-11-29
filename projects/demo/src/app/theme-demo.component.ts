@@ -82,6 +82,11 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
       align-items: start;
     }
 
+    /* Réglages repliés : l'aperçu prend toute la largeur. */
+    .layout--large {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
     @media (max-width: 1000px) {
       .layout {
         grid-template-columns: minmax(0, 1fr);
@@ -489,9 +494,9 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
       Vos réglages sont gardés dans ce navigateur.
     </p>
 
-    <div class="layout">
+    <div [class.layout--large]="!reglagesVisibles()" class="layout">
       <!-- ---------------------------------------------------------------- réglages -->
-      <div class="demo-card panel">
+      <div [hidden]="!reglagesVisibles()" class="demo-card panel" id="reglages-theme">
         <h2>Régler le thème</h2>
         <div aria-label="Thème réglé" class="bar" role="group">
           <button (click)="mode.set('light')" [attr.aria-pressed]="mode() === 'light'" type="button">Thème clair</button>
@@ -547,6 +552,9 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
         <div class="demo-card">
           <h2>Aperçu ({{ mode() === 'dark' ? 'thème sombre' : 'thème clair' }})</h2>
           <div class="bar">
+            <button (click)="reglagesVisibles.set(!reglagesVisibles())" [attr.aria-expanded]="reglagesVisibles()" aria-controls="reglages-theme" type="button">
+              {{ reglagesVisibles() ? 'Masquer les réglages' : 'Afficher les réglages' }}
+            </button>
             <label>
               Densité
               <select (change)="density.set($any($event.target).value)" [value]="density()" aria-label="Densité">
@@ -564,6 +572,7 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
               </select>
             </label>
             <button (click)="cards.set(!cards())" [attr.aria-pressed]="cards()" type="button">Cartes quand la grille est étroite</button>
+            <button (click)="retenirLargeur.set(!retenirLargeur())" [attr.aria-pressed]="retenirLargeur()" type="button">Retenir la largeur du panneau</button>
             <button (click)="grouped.set(!grouped())" [attr.aria-pressed]="grouped()" type="button">Regrouper par statut</button>
           </div>
           <!-- Les jetons sont posés sur la table elle-même : ils priment sur ceux du thème sombre, déclarés sur le même élément. -->
@@ -576,7 +585,7 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
               [detailRowMode]="detailMode() === 'row' ? 'row' : 'panel'"
               [detailRowTemplate]="detailMode() === 'none' ? null : detailTpl"
               [mobileLayout]="cards() ? 'cards' : 'table'"
-              detailPanelStorageKey="ng-table-demo-theme-detail-panel"
+              [detailPanelStorageKey]="retenirLargeur() ? 'ng-table-demo-theme-detail-panel' : null"
               [globalSearchEnabled]="true"
               [groupBy]="grouped() ? 'statut' : null"
               [paginator]="true"
@@ -590,7 +599,8 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
           </div>
           <p class="hint">
             Ouvrez une ligne par son chevron : le détail s'affiche dans le panneau, que vous pouvez élargir en tirant son bord
-            gauche ou agrandir. Avec « Cartes », la grille passe en cartes dès qu'il lui reste 600 px ou moins.
+            gauche ou agrandir. Avec « Cartes », la grille passe en cartes dès qu'il lui reste 600 px ou moins. « Retenir la
+            largeur » l'écrit dans le stockage local de ce navigateur (<code>detailPanelStorageKey</code>) ; sans, rien n'est stocké.
           </p>
           <!-- Détail riche : en-tête, chiffres, texte, tendance, étapes et actions, pour juger un thème sur autre chose
                que des cellules. Le même gabarit sert sous la ligne et dans le panneau. -->
@@ -715,6 +725,8 @@ export class ThemeDemoComponent {
   protected readonly density = signal<'default' | 'compact' | 'comfortable'>('default');
   protected readonly detailMode = signal<'panel' | 'row' | 'none'>('panel');
   protected readonly cards = signal(true);
+  protected readonly retenirLargeur = signal(true);
+  protected readonly reglagesVisibles = signal(true);
   protected readonly grouped = signal(false);
   protected readonly scope = signal<'root' | 'class'>('root');
   protected readonly status = signal('');

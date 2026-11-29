@@ -21,7 +21,7 @@ const runningAnimations = (page: Page) =>
 
 test('[animateRows] : au tri, les lignes glissent vers leur nouvelle place', async ({page}) => {
   await open(page);
-  const table = page.locator('ng-table').first();
+  const table = page.locator('ng-table').nth(3);
   expect(await runningAnimations(page)).toBe(0);
   // On compte les animations lancées sur des lignes, plutôt que de guetter une animation de 260 ms en cours :
   // sur une machine chargée, elle peut être finie avant le premier coup d'œil.
@@ -45,14 +45,14 @@ test('[animateRows] : au tri, les lignes glissent vers leur nouvelle place', asy
 
 test('[animateRows] : aucune animation quand l’utilisateur a demandé moins d’animations', async ({page}) => {
   await open(page, 'reduce');
-  await page.locator('ng-table').first().getByRole('button', {name: /Marge/}).click();
+  await page.locator('ng-table').nth(3).getByRole('button', {name: /Marge/}).click();
   await page.waitForTimeout(100);
   expect(await runningAnimations(page)).toBe(0);
 });
 
 test('[stickyGroupHeaders] : l’en-tête du groupe en cours reste collé sous l’en-tête des colonnes', async ({page}) => {
   await open(page, 'reduce');
-  const table = page.locator('ng-table').nth(4);
+  const table = page.locator('ng-table').nth(7);
   await table.scrollIntoViewIfNeeded();
   const measure = () =>
     table.evaluate((host) => {
@@ -72,7 +72,7 @@ test('[stickyGroupHeaders] : l’en-tête du groupe en cours reste collé sous l
 
 test('[scrollMarkers] : chaque trait rouge mène à une commande de plus de 9 950 €, et se trouve sous le curseur de la barre', async ({page}) => {
   await open(page, 'reduce');
-  const table = page.locator('ng-table').nth(4);
+  const table = page.locator('ng-table').nth(7);
   await table.scrollIntoViewIfNeeded();
   const marks = table.locator('.ngt-scroll-marker[data-kind="danger"]');
   const count = await marks.count();
@@ -102,7 +102,7 @@ test('[scrollMarkers] : chaque trait rouge mène à une commande de plus de 9 95
 
 test('[scrollMarkers] : cocher une ligne ajoute un trait bleu qui y ramène', async ({page}) => {
   await open(page, 'reduce');
-  const table = page.locator('ng-table').nth(4);
+  const table = page.locator('ng-table').nth(7);
   await table.scrollIntoViewIfNeeded();
   // On descend au milieu de la liste, on coche la ligne en haut de la zone, puis on remonte.
   await table.evaluate((host) => {
@@ -131,7 +131,7 @@ test('[scrollMarkers] : cocher une ligne ajoute un trait bleu qui y ramène', as
 
 test('[fillHandle] : tirer la poignée prolonge la suite 10, 20 ; Ctrl+Z annule tout', async ({page}) => {
   await open(page, 'reduce');
-  const table = page.locator('ng-table').nth(5);
+  const table = page.locator('ng-table').nth(8);
   await table.scrollIntoViewIfNeeded();
   const quantity = (row: number) => table.locator('tr.data-row').nth(row).locator('td.cdk-column-quantite');
   const quantities = () => table.locator('td.cdk-column-quantite').allInnerTexts().then((texts) => texts.map((text) => text.trim()));
@@ -160,7 +160,7 @@ test('[fillHandle] : tirer la poignée prolonge la suite 10, 20 ; Ctrl+Z annule 
 test('filtre avancé : le constructeur filtre la table, « OU » élargit, « Tout effacer » rend tout', async ({page}) => {
   await open(page, 'reduce');
   const builder = page.locator('ng-table-filter-builder');
-  const table = page.locator('ng-table').nth(6);
+  const table = page.locator('ng-table').nth(9);
   await builder.scrollIntoViewIfNeeded();
   const total = () => table.locator('ng-table-paginator').innerText();
   const initial = await total();

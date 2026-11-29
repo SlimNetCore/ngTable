@@ -154,7 +154,7 @@ function addDays(isoDay: string, days: number): string {
       [detailRowTemplate]="detailRows() ? detailTpl : null"
       [detailRowAccordion]="true"
       [detailRowMode]="detailPanel() ? 'panel' : 'row'"
-      detailPanelStorageKey="ng-table-demo-detail-panel"
+      [detailPanelStorageKey]="rememberPanelWidth() ? 'ng-table-demo-detail-panel' : null"
       [mobileLayout]="mobileCards() ? 'cards' : 'table'"
       [rowContextMenuEnabled]="contextMenu()"
       [rowContextMenuTemplate]="contextMenuTpl"
@@ -300,6 +300,7 @@ export class AdvancedDemoComponent {
   protected readonly actionBar = signal(true);
   protected readonly detailRows = signal(true);
   protected readonly detailPanel = signal(false);
+  protected readonly rememberPanelWidth = signal(true);
   protected readonly mobileCards = signal(false);
   protected readonly contextMenu = signal(true);
   protected readonly columnsMenu = signal(true);
@@ -328,6 +329,7 @@ export class AdvancedDemoComponent {
     {label: 'Barre d’actions de sélection', value: this.actionBar},
     {label: 'Ligne détail', value: this.detailRows},
     {label: 'Détail en panneau latéral', value: this.detailPanel},
+    {label: 'Retenir la largeur du panneau (stockage local)', value: this.rememberPanelWidth},
     {label: 'Cartes sur écran étroit', value: this.mobileCards},
     {label: 'Menu contextuel', value: this.contextMenu},
     {label: 'Bouton Colonnes', value: this.columnsMenu},
