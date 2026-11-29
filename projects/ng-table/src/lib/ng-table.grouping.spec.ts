@@ -144,9 +144,30 @@ describe('NgTableComponent : regroupement', () => {
       const button = [...fixture.nativeElement.querySelectorAll('.list-actions button')].find((b: Element) => b.textContent?.includes('Grouper')) as HTMLButtonElement;
       button.click();
       await fixture.whenStable();
-      const entries = [...document.querySelectorAll('.ngt-menu-panel [role="menuitemradio"]')];
-      expect(entries.map((el) => text(el))).toEqual(['Aucun regroupement', 'Nom', 'Montant', 'Statut', 'Actif']);
-      expect(entries.map((el) => el.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false', 'false']);
+      const none = document.querySelector('.ngt-menu-panel [role="menuitemradio"]')!;
+      const entries = () => [...document.querySelectorAll<HTMLElement>('.ngt-menu-panel [role="menuitemcheckbox"]')];
+      expect(text(none)).toBe('Aucun regroupement');
+      expect(none.getAttribute('aria-checked')).toBe('true');
+      expect(entries().map((el) => text(el))).toEqual(['Nom', 'Montant', 'Statut', 'Actif']);
+      expect(entries().map((el) => el.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false', 'false']);
+
+      // Plusieurs colonnes se cochent : chacune devient un niveau, dans l'ordre des clics, et le menu reste ouvert.
+      entries()[2].click();
+      entries()[3].click();
+      await fixture.whenStable();
+      expect(component.groupBy()).toBe('statut');
+      expect(component.groupLevels()).toEqual(['actif']);
+      expect(document.querySelector('.ngt-menu-panel')).not.toBeNull();
+      expect(entries().map((el) => text(el))).toEqual(['Nom', 'Montant', '1 Statut niveau 1', '2 Actif niveau 2']);
+      expect(text(button)).toContain('Statut › Actif');
+      // Décocher le premier niveau : le suivant prend sa place.
+      entries()[2].click();
+      await fixture.whenStable();
+      expect(component.groupBy()).toBe('actif');
+      expect(component.groupLevels()).toEqual([]);
+      (none as HTMLElement).click();
+      await fixture.whenStable();
+      expect(component.groupBy()).toBeNull();
 
       component.groupBy.set('actif');
       component.saveCurrentAsView('Par activité');
@@ -228,6 +249,52 @@ describe('NgTableComponent : regroupement', () => {
 
         component.collapseAllGroups();
         expect(queries.at(-1)).toMatchObject({page: {index: 0}, collapsedGroups: ['VALIDEE', 'BROUILLON']});
+      });
+
+      it('plusieurs niveaux : la requête porte les niveaux et les chemins repliés, les sous-groupes viennent du serveur', async () => {
+        // Statut, puis actif. Page du serveur, triée par statut puis par actif.
+        const summaries = [
+          {key: 'VALIDEE', count: 2, aggregates: {montant: 500}, children: [{key: 'true', count: 2, aggregates: {montant: 500}}]},
+          {key: 'BROUILLON', count: 1, children: [{key: 'false', count: 1}]},
+        ];
+        const queries: NgTableRemoteQuery[] = [];
+        const {component, fixture, setInput} = await createTable({
+          columns: groupColumns(), dataMode: 'remote', rows: serverPage, groupBy: 'statut', groupLevels: ['actif'], groupSummaries: summaries,
+          paginator: true, pageSize: 10, totalCount: 3,
+        });
+        component.remoteQueryChange.subscribe((q) => queries.push(q));
+        await fixture.whenStable();
+
+        const levels = () => groupRows(fixture).map((row) => row.getAttribute('aria-level'));
+        expect(levels()).toEqual(['1', '2', '1', '2']);
+        expect(groupRows(fixture).map(groupLabel).map((label) => label.replace(/^.* (\d+ ligne\(s\))$/, '$1'))).toEqual(['2 ligne(s)', '2 ligne(s)', '1 ligne(s)', '1 ligne(s)']);
+        expect(text(groupRows(fixture)[1].cells[1]), 'la somme du sous-groupe vient du serveur').toBe('Σ 500');
+
+        groupRows(fixture)[1].click(); // replie le sous-groupe VALIDEE › true
+        expect(queries.at(-1)).toMatchObject({groupBy: 'statut', groupLevels: ['actif'], collapsedGroupPaths: [['VALIDEE', 'true']]});
+
+        // Réponse du serveur : les lignes du sous-groupe ne sont plus renvoyées, son résumé reste.
+        await setInput('rows', [ROWS[1]]);
+        expect(levels()).toEqual(['1', '2', '1', '2']);
+        expect(groupRows(fixture).map((row) => row.getAttribute('aria-expanded'))).toEqual(['true', 'false', 'true', 'true']);
+        expect(ids(component.displayedRows())).toEqual(['2']);
+
+        // Replier le parent : un seul chemin de plus, d'une seule valeur.
+        groupRows(fixture)[0].click();
+        expect(queries.at(-1)?.collapsedGroupPaths).toEqual([['VALIDEE', 'true'], ['VALIDEE']]);
+      });
+
+      it('un seul niveau : la requête garde sa forme, sans groupLevels ni collapsedGroupPaths', async () => {
+        const queries: NgTableRemoteQuery[] = [];
+        const {component, fixture} = await createTable({
+          columns: groupColumns(), dataMode: 'remote', rows: serverPage, groupBy: 'statut', groupSummaries: [{key: 'VALIDEE', count: 2}, {key: 'BROUILLON', count: 1}],
+        });
+        component.remoteQueryChange.subscribe((q) => queries.push(q));
+        await fixture.whenStable();
+        groupRows(fixture)[0].click();
+        expect(queries.at(-1)?.collapsedGroups).toEqual(['VALIDEE']);
+        expect(queries.at(-1)).not.toHaveProperty('groupLevels');
+        expect(queries.at(-1)).not.toHaveProperty('collapsedGroupPaths');
       });
 
       it('sans résumés serveur : groupes non repliables (pas de chevron, pas d’arrêt de tabulation)', async () => {

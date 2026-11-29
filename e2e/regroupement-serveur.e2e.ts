@@ -1,0 +1,91 @@
+import {expect, Page, test} from '@playwright/test';
+
+// Regroupement sur plusieurs niveaux en mode `remote` (page Expert, serveur simulé dans le navigateur) : la table
+// envoie les niveaux et les chemins repliés, le « serveur » trie par niveau et renvoie les sous-groupes.
+
+async function open(page: Page): Promise<void> {
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await page.addInitScript(() => localStorage.setItem('ngt-demo-lang', 'fr'));
+  await page.goto('/#/expert');
+  await page.locator('tr.data-row').first().waitFor();
+}
+
+const groups = (page: Page) => page.locator('ng-table tr.group-row');
+const describe = (page: Page) =>
+  groups(page).evaluateAll((rows) =>
+    rows.map((row) => `${row.getAttribute('aria-level')}${row.getAttribute('aria-expanded') === 'false' ? '▸' : '▾'}${row.querySelector('.group-name')!.textContent!.trim()}`),
+  );
+const countOf = async (row: ReturnType<Page['locator']>) => Number(/(\d[\d\s ]*) ligne/.exec((await row.locator('.group-count').textContent()) ?? '')![1].replace(/\D/g, ''));
+
+test('deux niveaux côté serveur : sous-groupes avec leur compte, qui se replient sans replier leur parent', async ({page}) => {
+  await open(page);
+  await page.getByRole('switch', {name: /Regroupement/}).click();
+  await expect(groups(page).first()).toContainText('Statut');
+  await expect(groups(page).nth(1)).toContainText('Client');
+
+  // Premier groupe, premier sous-groupe, puis des lignes.
+  expect((await describe(page)).slice(0, 2)).toEqual(['1▾Statut :', '2▾Client :']);
+  const parent = groups(page).first();
+  const child = groups(page).nth(1);
+  const parentCount = await countOf(parent);
+  const childCount = await countOf(child);
+  expect(childCount).toBeGreaterThan(0);
+  expect(childCount, 'le sous-groupe compte une partie des lignes de son parent').toBeLessThan(parentCount);
+  await expect(child.locator('td').filter({hasText: 'Σ'}).first(), 'la somme du sous-groupe vient du serveur').toBeVisible();
+
+  // Replier le sous-groupe : il garde son en-tête et son compte, son parent reste déplié, le suivant remonte.
+  const childLabel = (await child.locator('.group-value').textContent())!.trim();
+  await child.click();
+  await expect(groups(page).nth(1)).toHaveAttribute('aria-expanded', 'false');
+  await expect(groups(page).nth(1).locator('.group-value')).toHaveText(childLabel);
+  await expect(groups(page).first()).toHaveAttribute('aria-expanded', 'true');
+  expect(await countOf(groups(page).nth(1))).toBe(childCount);
+  await expect(groups(page).nth(2)).toHaveAttribute('aria-level', '2');
+  await expect(page.locator('ng-table tr.data-row').first()).not.toContainText(childLabel);
+
+  // Replier le parent : ses sous-groupes disparaissent, le groupe suivant du premier niveau suit.
+  await groups(page).first().click();
+  await expect(groups(page).first()).toHaveAttribute('aria-expanded', 'false');
+  await expect(groups(page).nth(1)).toHaveAttribute('aria-level', '1');
+  expect(await countOf(groups(page).first()), 'le compte du groupe replié reste celui de tout le groupe').toBe(parentCount);
+});
+
+test('trois niveaux, puis retour à un seul : les en-têtes suivent, la pagination aussi', async ({page}) => {
+  await open(page);
+  await page.getByRole('switch', {name: /Regroupement/}).click();
+  await page.getByRole('radio', {name: 'Statut, client, puis date'}).click();
+  await expect(groups(page).nth(2)).toHaveAttribute('aria-level', '3');
+  expect((await describe(page)).slice(0, 3)).toEqual(['1▾Statut :', '2▾Client :', '3▾Date :']);
+
+  // Page suivante : la page commence au milieu d'un groupe, dont les en-têtes des trois niveaux sont rappelés.
+  await page.locator('.ngt-pager__buttons button').nth(2).click();
+  await expect(page.locator('.ngt-pager__range')).not.toContainText(/^1 –/);
+  expect((await describe(page)).slice(0, 3).map((label) => label[0])).toEqual(['1', '2', '3']);
+
+  await page.getByRole('radio', {name: 'Statut', exact: true}).click();
+  await expect(groups(page).first()).toHaveAttribute('aria-level', '1');
+  await expect(page.locator('ng-table tr.group-row[aria-level="2"]')).toHaveCount(0);
+});
+
+test('menu « Grouper » : plusieurs colonnes se cochent, chacune devient un niveau dans l’ordre des clics', async ({page}) => {
+  await open(page);
+  await page.getByRole('switch', {name: /Regroupement/}).click();
+  await expect(groups(page).nth(1)).toHaveAttribute('aria-level', '2');
+  const button = page.locator('ng-table .list-actions button', {hasText: 'Grouper'});
+  await expect(button).toContainText('Statut › Client');
+
+  await button.click();
+  const item = (name: string) => page.getByRole('menuitemcheckbox', {name: new RegExp(`^${name}`)});
+  await expect(item('Statut')).toHaveAttribute('aria-checked', 'true');
+  await item('Date').click(); // troisième niveau : le menu reste ouvert
+  await expect(item('Date')).toHaveAccessibleName('Date niveau 3');
+  await expect(groups(page).nth(2)).toHaveAttribute('aria-level', '3');
+  await expect(button).toContainText('Statut › Client › Date');
+
+  await item('Statut').click(); // retirer le premier niveau : les suivants remontent
+  await expect(item('Client')).toHaveAccessibleName('Client niveau 1');
+  expect((await describe(page)).slice(0, 2)).toEqual(['1▾Client :', '2▾Date :']);
+
+  await page.getByRole('menuitemradio', {name: 'Aucun regroupement'}).click();
+  await expect(groups(page)).toHaveCount(0);
+});

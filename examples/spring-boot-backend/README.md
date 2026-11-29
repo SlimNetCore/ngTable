@@ -1,6 +1,6 @@
 # Backend Spring Boot pour `@sbourahla/ng-table` (mode `remote`)
 
-Un vrai backend pour la table en mode `remote` : filtres, recherche globale, tri multi-colonnes, regroupement avec groupes repliés, pagination, résumés de groupes, et export CSV / Excel de toutes les lignes. Spring Boot 4.1 (le code fonctionne aussi avec Spring Boot 3.5), Java 21, JPA, base H2 en mémoire remplie au démarrage avec 100 000 commandes.
+Un vrai backend pour la table en mode `remote` : filtres, recherche globale, tri multi-colonnes, regroupement sur un ou plusieurs niveaux avec groupes repliés, pagination, résumés de groupes, et export CSV / Excel de toutes les lignes. Spring Boot 4.1 (le code fonctionne aussi avec Spring Boot 3.5), Java 21, JPA, base H2 en mémoire remplie au démarrage avec 100 000 commandes.
 
 Le fonctionnement est expliqué dans le README principal, à l'**Étape 17ter**.
 
@@ -19,6 +19,15 @@ Le serveur écoute sur http://localhost:8080. Pour l'essayer :
 curl -X POST http://localhost:8080/api/commandes/search -H "Content-Type: application/json" \
   -d '{"sorts":[{"columnId":"montant","direction":"desc"}],"filters":{"statut":"VALIDEE"},"page":{"index":0,"size":5},"groupBy":"statut","collapsedGroups":[]}'
 ```
+
+Regroupement sur plusieurs niveaux (statut, puis client), avec un sous-groupe et un groupe repliés :
+
+```bash
+curl -X POST http://localhost:8080/api/commandes/search -H "Content-Type: application/json" \
+  -d '{"filters":{},"page":{"index":0,"size":5},"groupBy":"statut","groupLevels":["client"],"collapsedGroupPaths":[["VALIDEE","Dupont SA"],["ANNULEE"]]}'
+```
+
+La réponse porte les sous-groupes de chaque groupe dans `groupSummaries[].children`, avec leur compte et leur somme. `NgTableJpaSearch` fait un `GROUP BY` par niveau et ne calcule pas les sous-groupes d'un groupe replié. Colonnes regroupables de l'exemple : `client`, `statut`, `dateCommande`, `urgent`.
 
 Export (ce qu'émet `(remoteExportRequested)`) :
 

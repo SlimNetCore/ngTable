@@ -15,7 +15,7 @@ export type TablePagingHost<T> = Pick<
   'totalCount'
 > & {
   readonly data: Pick<TableData<T>, 'filteredSortedRows'>;
-  readonly grouping: Pick<TableGrouping<T>, 'collapsedGroups' | 'groupColumn' | 'groupUnits'>;
+  readonly grouping: Pick<TableGrouping<T>, 'collapsedGroups' | 'groupColumns' | 'groupUnits'>;
   readonly query: Pick<TableQueryState<T>, 'buildRemoteQuery' | 'emitRemoteQuery'>;
   readonly remote: Pick<TableRemoteBlocks<T>, 'blockCache' | 'blockMode' | 'blockVersion'>;
   readonly viewport: Pick<TableViewport<T>, 'virtualRange'>;
@@ -67,15 +67,15 @@ export class TablePaging<T> {
     }
     // En remote, `rows()` EST déjà la page. Avec les résumés serveur, on y replace
     // aussi les en-têtes des groupes repliés (dont le serveur ne renvoie aucune ligne).
-    const column = this.table.grouping.groupColumn();
+    const columns = this.table.grouping.groupColumns();
     const summaries = this.table.groupSummaries();
-    if (!column || !summaries) {
+    if (columns.length === 0 || !summaries) {
       return withGroupHeaders(units);
     }
     const size = this.table.pageSize();
     const paged = this.pagingActive() && size > 0;
     const start = paged ? this.table.pageIndex() * size : 0;
-    return remoteGroupedPage(this.table.rows(), column, summaries, this.table.grouping.collapsedGroups(), start, paged ? start + size : Infinity);
+    return remoteGroupedPage(this.table.rows(), columns, summaries, this.table.grouping.collapsedGroups(), start, paged ? start + size : Infinity);
   });
 
   /** Page courante d'une liste (lignes ou unités de regroupement), si la pagination est active. */

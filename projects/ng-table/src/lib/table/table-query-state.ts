@@ -1,5 +1,6 @@
 import {effect, untracked} from '@angular/core';
 import {sanitizeFilterGroup} from '../advanced-filter';
+import {GROUP_PATH_SEPARATOR} from '../row-grouping';
 import type {NgTableQueryState, NgTableRemoteQuery} from '../ng-table.models';
 import {GLOBAL_SEARCH_KEY, GROUP_LEVELS_JOIN} from './internals';
 import type {NgTableComponent} from '../ng-table.component';
@@ -162,6 +163,8 @@ export class TableQueryState<T> {
 
   /** `page.size` vaut `0` quand la pagination n'est pas suivie (= tout). */
   buildRemoteQuery(pageIndex: number, pageSize: number): NgTableRemoteQuery {
+    const levels = this.table.grouping.groupColumns();
+    const collapsed = levels.length > 0 && this.table.grouping.groupsCollapsible() ? [...this.table.grouping.collapsedGroups()] : [];
     return {
       sort: this.table.sorting.sortState(),
       sorts: this.table.sorting.sortStates(),
@@ -171,7 +174,9 @@ export class TableQueryState<T> {
       // Présent seulement quand il y a un filtre avancé : la requête garde sa forme d'avant pour les autres.
       ...(this.table.advancedFilter() ? {advancedFilter: this.table.advancedFilter()} : {}),
       groupBy: this.table.grouping.groupColumn()?.id ?? null,
-      collapsedGroups: this.table.grouping.groupColumn() && this.table.grouping.groupsCollapsible() ? [...this.table.grouping.collapsedGroups()] : [],
+      // Présents seulement avec plusieurs niveaux : la requête garde sa forme d'avant pour un seul niveau.
+      ...(levels.length > 1 ? {groupLevels: levels.slice(1).map((column) => column.id), collapsedGroupPaths: collapsed.map((key) => key.split(GROUP_PATH_SEPARATOR))} : {}),
+      collapsedGroups: collapsed,
     };
   }
 

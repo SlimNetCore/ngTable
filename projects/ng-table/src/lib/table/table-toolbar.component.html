@@ -106,8 +106,8 @@
     <button [ngTableMenuTriggerFor]="groupMenu" ngt-stroked-button type="button">
       <ng-table-icon aria-hidden="true" name="account_tree"/>
       {{ table.effectiveLabels().groupButton }}
-      @if (table.grouping.groupColumn(); as grouped) {
-        <span class="active-view-chip">{{ grouped.header }}</span>
+      @if (table.grouping.groupColumns().length > 0) {
+        <span class="active-view-chip">{{ table.grouping.groupLevelsText() }}</span>
       }
     </button>
 
@@ -116,11 +116,17 @@
         <ng-table-icon aria-hidden="true" [name]="table.grouping.groupColumn() ? 'radio_button_unchecked' : 'radio_button_checked'"/>
         {{ table.effectiveLabels().groupNone }}
       </button>
+      <!-- Plusieurs colonnes se cochent : chacune devient un niveau, dans l'ordre où on les coche (le numéro le dit).
+           Le clic est arrêté pour que le menu reste ouvert le temps de composer les niveaux. -->
       @for (column of table.grouping.groupableColumns(); track column.id) {
-        <button (click)="table.grouping.setGroupBy(column.id)" [attr.aria-checked]="table.groupBy() === column.id" ngt-menu-item
-                role="menuitemradio" type="button">
-          <ng-table-icon aria-hidden="true" [name]="table.groupBy() === column.id ? 'radio_button_checked' : 'radio_button_unchecked'"/>
+        @let level = table.grouping.groupLevelOf(column.id);
+        <button (click)="$event.stopPropagation(); table.grouping.toggleGroupLevel(column.id)" [attr.aria-checked]="level > 0" ngt-menu-item
+                role="menuitemcheckbox" type="button">
+          <span [class.ngt-group-check--on]="level > 0" aria-hidden="true" class="ngt-group-check">{{ level > 0 ? level : '' }}</span>
           {{ column.header }}
+          @if (level > 0) {
+            <span class="ngt-visually-hidden">{{ table.effectiveLabels().groupLevelSpoken.replace('{level}', '' + level) }}</span>
+          }
         </button>
       }
       @if (table.grouping.groupColumn() && table.grouping.groupsCollapsible()) {

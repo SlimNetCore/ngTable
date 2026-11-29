@@ -10,7 +10,9 @@ import {
   groupedUnits,
   NgTableGroupRow,
   openGroupHeaders,
+  remoteExpandedRowCount,
   remoteGroupedPage,
+  remoteSummariesByPath,
   withGroupHeaders,
 } from './row-grouping';
 
@@ -191,5 +193,59 @@ describe('openGroupHeaders', () => {
     expect(openGroupHeaders([{index: 0, depth: 0}, {index: 40, depth: 0}], 30)).toEqual([0]);
     expect(openGroupHeaders([{index: 0, depth: 0}, {index: 40, depth: 0}], 90)).toEqual([40]);
     expect(openGroupHeaders([], 12)).toEqual([]);
+  });
+
+  describe('remoteGroupedPage sur plusieurs niveaux', () => {
+    // Statut, puis montant. Arbre du serveur : A (5) = A/1 (3) + A/2 (2) ; B (4) = B/1 (4).
+    const levels = [statut, montant(undefined)];
+    const tree = [
+      {key: 'A', count: 5, children: [{key: '1', count: 3}, {key: '2', count: 2}]},
+      {key: 'B', count: 4, children: [{key: '1', count: 4}]},
+    ];
+    const r = (id: number, group: string, sub: number): Row => ({id, statut: group, montant: sub});
+    const path = (...values: string[]) => values.join(GROUP_PATH_SEPARATOR);
+    const render = (items: (Row | NgTableGroupRow<Row>)[]) =>
+      items.map((item) => (item instanceof NgTableGroupRow ? `${'  '.repeat(item.depth)}${item.collapsed ? '▸' : '▾'}${item.group.rawKey}` : item.id));
+
+    it('tout déplié : un en-tête par niveau, à chaque changement de valeur', () => {
+      const rows = [r(1, 'A', 1), r(2, 'A', 1), r(3, 'A', 1), r(4, 'A', 2), r(5, 'A', 2), r(6, 'B', 1)];
+      expect(render(remoteGroupedPage(rows, levels, tree, new Set(), 0, Infinity))).toEqual(['▾A', '  ▾1', 1, 2, 3, '  ▾2', 4, 5, '▾B', '  ▾1', 6]);
+    });
+
+    it('un sous-groupe replié garde sa place sous son parent, dont l’en-tête n’est pas répété', () => {
+      // A/1 replié : le serveur ne renvoie que A/2 et B/1.
+      const rows = [r(4, 'A', 2), r(5, 'A', 2), r(6, 'B', 1), r(7, 'B', 1), r(8, 'B', 1), r(9, 'B', 1)];
+      const items = remoteGroupedPage(rows, levels, tree, new Set([path('A', '1')]), 0, Infinity);
+      expect(render(items)).toEqual(['▾A', '  ▸1', '  ▾2', 4, 5, '▾B', '  ▾1', 6, 7, 8, 9]);
+    });
+
+    it('un groupe parent replié masque ses sous-groupes ; un sous-groupe replié sans ligne de son parent affiche le parent', () => {
+      // A replié : le serveur n'envoie plus ses sous-groupes.
+      const collapsedParent = [{key: 'A', count: 5}, tree[1]];
+      expect(render(remoteGroupedPage([r(6, 'B', 1)], levels, collapsedParent, new Set(['A']), 0, Infinity))).toEqual(['▸A', '▾B', '  ▾1', 6]);
+      // A/1 et A/2 repliés : aucune ligne de A, mais A reste déplié et montre ses deux sous-groupes.
+      const both = new Set([path('A', '1'), path('A', '2')]);
+      expect(render(remoteGroupedPage([r(6, 'B', 1)], levels, tree, both, 0, Infinity))).toEqual(['▾A', '  ▸1', '  ▸2', '▾B', '  ▾1', 6]);
+    });
+
+    it('avec pagination : le sous-groupe replié est sur la page qui contient sa position', () => {
+      // A/2 replié : il reste A/1 (3 lignes) puis B/1 (4). Pages de 3 : page 1 = A/1 ; page 2 = A/2 replié, puis B/1.
+      const collapsed = new Set([path('A', '2')]);
+      const page1 = remoteGroupedPage([r(1, 'A', 1), r(2, 'A', 1), r(3, 'A', 1)], levels, tree, collapsed, 0, 3);
+      const page2 = remoteGroupedPage([r(6, 'B', 1), r(7, 'B', 1), r(8, 'B', 1)], levels, tree, collapsed, 3, 6);
+      expect(render(page1)).toEqual(['▾A', '  ▾1', 1, 2, 3]);
+      expect(render(page2)).toEqual(['▾A', '  ▸2', '▾B', '  ▾1', 6, 7, 8]);
+    });
+
+    it('compte les lignes paginées et retrouve un résumé par son chemin', () => {
+      expect(remoteExpandedRowCount(tree, new Set())).toBe(9);
+      expect(remoteExpandedRowCount(tree, new Set([path('A', '1')]))).toBe(6);
+      expect(remoteExpandedRowCount(tree, new Set(['A']))).toBe(4);
+      // Groupe tout juste déplié, sous-groupes pas encore reçus : son propre compte.
+      expect(remoteExpandedRowCount([{key: 'A', count: 5}], new Set())).toBe(5);
+      const byPath = remoteSummariesByPath(tree);
+      expect([...byPath.keys()]).toEqual(['A', path('A', '1'), path('A', '2'), 'B', path('B', '1')]);
+      expect(byPath.get(path('A', '2'))?.count).toBe(2);
+    });
   });
 });

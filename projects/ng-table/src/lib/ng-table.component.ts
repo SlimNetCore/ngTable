@@ -345,7 +345,8 @@ export class NgTableComponent<T = any> implements OnDestroy {
   readonly groupBy = model<string | null>(null);
   /**
    * Niveaux de regroupement supplémentaires, dans l'ordre : `groupBy` est le premier niveau, ceux-ci les suivants
-   * (sous-groupes). Mode local uniquement ; sans `groupBy` ils sont ignorés. Liable en `[(groupLevels)]`, enregistré dans les vues.
+   * (sous-groupes). Sans `groupBy` ils sont ignorés. En mode `remote`, ils partent dans `NgTableRemoteQuery.groupLevels` et le
+   * serveur renvoie les sous-groupes dans `NgTableGroupSummary.children`. Liable en `[(groupLevels)]`, enregistré dans les vues.
    */
   readonly groupLevels = model<string[]>([]);
   /**

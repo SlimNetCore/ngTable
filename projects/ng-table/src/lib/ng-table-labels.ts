@@ -138,6 +138,8 @@ export interface NgTableLabels {
   groupButton: string;
   /** Entrée « aucun regroupement » du menu « Grouper ». */
   groupNone: string;
+  /** Menu « Grouper » : dit après le nom d'une colonne cochée, pour les lecteurs d'écran. `{level}` : son niveau (1, 2…). */
+  groupLevelSpoken: string;
   /** Nombre de lignes d'un groupe ; `{count}`. */
   groupCount: string;
   /** Libellé d'un groupe dont la valeur est vide. */
@@ -379,6 +381,7 @@ export const NG_TABLE_DEFAULT_LABELS: NgTableLabels = {
   unsetReferenceColumn: 'Ne plus fixer « {column} » à gauche',
   groupButton: 'Grouper',
   groupNone: 'Aucun regroupement',
+  groupLevelSpoken: 'niveau {level}',
   groupCount: '{count} ligne(s)',
   groupEmpty: '(vide)',
   groupPanelLabel: 'Regroupement des lignes',
@@ -594,6 +597,7 @@ export const NG_TABLE_LABELS_EN: NgTableLabels = {
   unsetReferenceColumn: 'Unpin "{column}"',
   groupButton: 'Group',
   groupNone: 'No grouping',
+  groupLevelSpoken: 'level {level}',
   groupCount: '{count} row(s)',
   groupEmpty: '(empty)',
   groupPanelLabel: 'Row grouping',

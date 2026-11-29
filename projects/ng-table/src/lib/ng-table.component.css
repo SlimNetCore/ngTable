@@ -601,6 +601,39 @@
   width: 100%;
 }
 
+/* Menu « Grouper » : case à cocher qui porte le numéro du niveau une fois cochée. */
+.ngt-group-check {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--ngt-text-muted, var(--app-muted, #5f7080));
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.ngt-group-check--on {
+  border-color: var(--ngt-primary, var(--app-primary, #2f6fa8));
+  background: var(--ngt-primary, var(--app-primary, #2f6fa8));
+  color: var(--ngt-on-primary, #fff);
+}
+
+.ngt-menu-panel [role='menuitemcheckbox'][aria-checked='true'] {
+  font-weight: 600;
+}
+
+@media (forced-colors: active) {
+  .ngt-group-check--on {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
 /* --- Saved views ----------------------------------------------------- */
 .active-view-chip {
   display: inline-flex;

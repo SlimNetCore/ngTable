@@ -17,7 +17,9 @@ public final class NgTable {
       Page page,
       String search,
       String groupBy,
-      List<String> collapsedGroups) {
+      List<String> groupLevels,
+      List<String> collapsedGroups,
+      List<List<String>> collapsedGroupPaths) {
 
     public Query {
       // `sorts` porte tous les niveaux ; `sort` seul vient d'une ancienne version du client.
@@ -27,7 +29,34 @@ public final class NgTable {
       page = page != null ? page : new Page(0, 0);
       search = search != null ? search.trim() : "";
       groupBy = groupBy != null && !groupBy.isBlank() ? groupBy : null;
+      // Sous-niveaux de regroupement : sans premier niveau, ils ne veulent rien dire.
+      groupLevels = groupBy != null && groupLevels != null ? groupLevels : List.of();
       collapsedGroups = collapsedGroups != null ? collapsedGroups : List.of();
+      collapsedGroupPaths = collapsedGroupPaths != null ? collapsedGroupPaths : List.of();
+    }
+
+    /** Requête à un seul niveau de regroupement (ou sans regroupement). */
+    public Query(Sort sort, List<Sort> sorts, Map<String, String> filters, Page page, String search, String groupBy,
+        List<String> collapsedGroups) {
+      this(sort, sorts, filters, page, search, groupBy, null, collapsedGroups, null);
+    }
+
+    /** Toutes les colonnes de regroupement, du premier niveau au dernier ; vide sans regroupement. */
+    public List<String> groupColumns() {
+      if (groupBy == null) {
+        return List.of();
+      }
+      List<String> all = new java.util.ArrayList<>(List.of(groupBy));
+      groupLevels.stream().filter(level -> level != null && !level.isBlank() && !all.contains(level)).forEach(all::add);
+      return all;
+    }
+
+    /**
+     * Chemin de chaque groupe replié, une valeur par niveau depuis le premier. Avec un seul niveau, la table
+     * n'envoie que {@code collapsedGroups} (les valeurs) : chaque valeur est alors un chemin d'un élément.
+     */
+    public List<List<String>> collapsedPaths() {
+      return !collapsedGroupPaths.isEmpty() ? collapsedGroupPaths : collapsedGroups.stream().map(List::of).toList();
     }
   }
 
@@ -47,13 +76,23 @@ public final class NgTable {
   public record Page(int index, int size) {
   }
 
-  /** Résumé d'un groupe, calculé sur tout le groupe (repliés compris). */
-  public record GroupSummary(String key, long count, Map<String, Object> aggregates) {
+  /**
+   * Résumé d'un groupe, calculé sur tout le groupe (repliés compris).
+   *
+   * @param key      valeur du groupe à son niveau
+   * @param children sous-groupes (niveau suivant), dans l'ordre d'affichage ; {@code null} sur le dernier niveau
+   *                 et sous un groupe replié (la table ne les affiche pas)
+   */
+  public record GroupSummary(String key, long count, Map<String, Object> aggregates, List<GroupSummary> children) {
+
+    public GroupSummary(String key, long count, Map<String, Object> aggregates) {
+      this(key, count, aggregates, null);
+    }
   }
 
   /**
    * Réponse : la page de lignes, le total (groupes repliés exclus) et, si un regroupement
-   * est demandé, TOUS les groupes dans l'ordre d'affichage.
+   * est demandé, les groupes du premier niveau dans l'ordre d'affichage, chacun avec ses sous-groupes.
    */
   public record Result<T>(List<T> rows, long total, List<GroupSummary> groupSummaries) {
   }
@@ -73,7 +112,9 @@ public final class NgTable {
       Page page,
       String search,
       String groupBy,
+      List<String> groupLevels,
       List<String> collapsedGroups,
+      List<List<String>> collapsedGroupPaths,
       List<ExportColumn> columns,
       String format,
       String filename) {
@@ -84,9 +125,15 @@ public final class NgTable {
       filename = filename != null ? filename : "export";
     }
 
+    /** Export d'une requête à un seul niveau de regroupement (ou sans regroupement). */
+    public ExportRequest(Sort sort, List<Sort> sorts, Map<String, String> filters, Page page, String search, String groupBy,
+        List<String> collapsedGroups, List<ExportColumn> columns, String format, String filename) {
+      this(sort, sorts, filters, page, search, groupBy, null, collapsedGroups, null, columns, format, filename);
+    }
+
     /** La requête de la table (filtres, recherche, tri, regroupement). */
     public Query query() {
-      return new Query(sort, sorts, filters, page, search, groupBy, collapsedGroups);
+      return new Query(sort, sorts, filters, page, search, groupBy, groupLevels, collapsedGroups, collapsedGroupPaths);
     }
   }
 }

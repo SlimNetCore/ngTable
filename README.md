@@ -1118,7 +1118,7 @@ Les lignes peuvent être regroupées par la valeur d'une colonne (mode `local`),
 
 ### Regroupement sur plusieurs niveaux et panneau de regroupement
 
-`[groupBy]` est le premier niveau de regroupement ; `[groupLevels]` ajoute les niveaux suivants (sous-groupes), en mode local :
+`[groupBy]` est le premier niveau de regroupement ; `[groupLevels]` ajoute les niveaux suivants (sous-groupes), en mode local comme en mode `remote` :
 
 ```html
 <ng-table [columns]="columns" [rows]="rows" [groupingEnabled]="true" [groupPanel]="true"
@@ -1127,8 +1127,27 @@ Les lignes peuvent être regroupées par la valeur d'une colonne (mode `local`),
 
 - **Panneau** (`[groupPanel]`, avec `[groupingEnabled]`) : une barre au-dessus du tableau. On y **dépose un en-tête de colonne** (glisser-déposer) ou on choisit une colonne par le bouton « + » ; chaque niveau est une puce que l'on retire par sa croix et que l'on **réordonne en la glissant** sur une autre. L'ordre des puces est l'ordre des niveaux.
 - Les en-têtes de sous-groupe sont **en retrait** (20 px par niveau), avec leur effectif et leurs agrégats (`NgTableColumn.aggregate`). Replier un groupe masque ses sous-groupes ; replier un sous-groupe garde son parent déplié. La pagination compte un groupe replié pour une ligne, à tous les niveaux.
-- Le menu « Grouper » règle toujours le premier niveau (« Aucun regroupement » retire aussi les sous-niveaux). `groupLevels` est enregistré dans les vues et dans `getQueryState()` / `applyQueryState()` ; il n'est pas dans l'URL de `ngTableUrlState`.
-- **Limite** : un seul niveau en mode `remote` (le serveur ne reçoit que `groupBy`) ; un niveau ajouté au panneau y remplace le premier.
+- Le menu « Grouper » coche plusieurs colonnes : chacune devient un niveau, dans l'ordre où on les coche, et sa case porte le numéro de son niveau. Décocher une colonne retire son niveau ; « Aucun regroupement » les retire tous. Le bouton rappelle les niveaux en place (« Statut › Client »). `groupLevels` est enregistré dans les vues et dans `getQueryState()` / `applyQueryState()` ; il n'est pas dans l'URL de `ngTableUrlState`.
+- **En mode `remote`**, les sous-groupes sont calculés par le serveur, comme le premier niveau :
+  1. La requête porte `groupLevels` (les niveaux après `groupBy`, dans l'ordre). Le serveur trie par `groupBy`, puis par chaque niveau, puis par `sorts`.
+  2. Chaque résumé de `[groupSummaries]` porte ses sous-groupes dans `children`, dans l'ordre, avec leur compte et leurs agrégats ; `key` y est la valeur du sous-groupe à son niveau. Le serveur peut omettre les `children` d'un groupe replié.
+  3. Replier un groupe ou un sous-groupe envoie `collapsedGroupPaths` : un chemin par groupe replié, une valeur par niveau (`["VALIDEE"]` pour tout le groupe, `["VALIDEE", "Dupont SA"]` pour ce seul sous-groupe). Le serveur exclut les lignes de ces chemins de la page et du total.
+  4. Avec un seul niveau, rien ne change : ni `groupLevels` ni `collapsedGroupPaths` ne sont envoyés, et `collapsedGroups` garde les valeurs repliées. Un serveur écrit pour un niveau continue de fonctionner tant que vous n'ajoutez pas de sous-niveau.
+
+  ```json
+  {"groupBy": "statut", "groupLevels": ["client"], "collapsedGroupPaths": [["VALIDEE", "Dupont SA"], ["ANNULEE"]], "page": {"index": 0, "size": 50}, ...}
+  ```
+  ```json
+  {"rows": [...], "total": 412, "groupSummaries": [
+    {"key": "ANNULEE", "count": 120, "aggregates": {"montant": 5400}, "children": null},
+    {"key": "VALIDEE", "count": 480, "aggregates": {"montant": 125000}, "children": [
+      {"key": "Dupont SA", "count": 68, "aggregates": {"montant": 17300}},
+      {"key": "Martin SARL", "count": 412, "aggregates": {"montant": 107700}}
+    ]}
+  ]}
+  ```
+  L'exemple Spring Boot (`examples/spring-boot-backend`, Étape 17ter) le fait en JPA : un `GROUP BY` par niveau. La page Expert de la démo le montre, avec le serveur simulé ou avec Spring.
+- **Limite** : pas de regroupement avec le modèle par blocs (`[remoteDatasource]`). Un regroupement fin sur beaucoup de lignes renvoie beaucoup de sous-groupes (un par combinaison de valeurs) : gardez les niveaux les plus fins pour la fin, ou repliez les groupes.
 - Le panneau se règle par les jetons `--ngt-*` (rayon `--ngt-radius-control`, accent). Textes : `labels.groupPanelLabel`, `groupPanelHint`, `groupRemove`, `groupAdd`.
 ### Étape 11 — Visibilité des colonnes
 
@@ -1436,10 +1455,10 @@ Exemple de corps envoyé (regroupement par statut, deux groupes repliés, trois 
    | `range` | `2026-01-01..2026-03-31` | période, bornes incluses, une borne peut être vide |
 
 2. **Chercher** : `search` est découpé en mots. Chaque mot doit apparaître dans au moins une colonne cherchable.
-3. **Trier** : d'abord par `groupBy` (dans le sens de son niveau de tri s'il est trié, croissant sinon), puis par les autres niveaux de `sorts`, puis par un identifiant unique. Sans ce dernier critère, deux lignes à égalité peuvent changer de page d'une requête à l'autre.
-4. **Exclure les groupes repliés** (`collapsedGroups`) de la page **et** du total : un groupe replié n'occupe aucune ligne de la pagination.
+3. **Trier** : d'abord par `groupBy`, puis par chaque colonne de `groupLevels` s'il y en a (chacune dans le sens de son niveau de tri si elle est triée, croissant sinon), puis par les autres niveaux de `sorts`, puis par un identifiant unique. Sans ce dernier critère, deux lignes à égalité peuvent changer de page d'une requête à l'autre.
+4. **Exclure les groupes repliés** (`collapsedGroups`, ou `collapsedGroupPaths` quand il y a plusieurs niveaux : un chemin par groupe replié) de la page **et** du total : un groupe replié n'occupe aucune ligne de la pagination.
 5. **Paginer** : `page.index` (à partir de 0) et `page.size`.
-6. **Résumer les groupes** (si `groupBy`) : **tous** les groupes, repliés compris, **dans l'ordre des lignes**, avec leur nombre de lignes et leurs agrégats. C'est ce qui permet à la table de placer l'en-tête d'un groupe replié à sa place et d'afficher son compte.
+6. **Résumer les groupes** (si `groupBy`) : **tous** les groupes, repliés compris, **dans l'ordre des lignes**, avec leur nombre de lignes et leurs agrégats ; avec `groupLevels`, chaque groupe porte ses sous-groupes dans `children` (voir « Regroupement sur plusieurs niveaux »). C'est ce qui permet à la table de placer l'en-tête d'un groupe replié à sa place et d'afficher son compte.
 
 Réponse attendue :
 
@@ -1546,7 +1565,9 @@ public final class NgTable {
       Page page,
       String search,
       String groupBy,
-      List<String> collapsedGroups) {
+      List<String> groupLevels,
+      List<String> collapsedGroups,
+      List<List<String>> collapsedGroupPaths) {
 
     public Query {
       // `sorts` porte tous les niveaux ; `sort` seul vient d'une ancienne version du client.
@@ -1556,7 +1577,34 @@ public final class NgTable {
       page = page != null ? page : new Page(0, 0);
       search = search != null ? search.trim() : "";
       groupBy = groupBy != null && !groupBy.isBlank() ? groupBy : null;
+      // Sous-niveaux de regroupement : sans premier niveau, ils ne veulent rien dire.
+      groupLevels = groupBy != null && groupLevels != null ? groupLevels : List.of();
       collapsedGroups = collapsedGroups != null ? collapsedGroups : List.of();
+      collapsedGroupPaths = collapsedGroupPaths != null ? collapsedGroupPaths : List.of();
+    }
+
+    /** Requête à un seul niveau de regroupement (ou sans regroupement). */
+    public Query(Sort sort, List<Sort> sorts, Map<String, String> filters, Page page, String search, String groupBy,
+        List<String> collapsedGroups) {
+      this(sort, sorts, filters, page, search, groupBy, null, collapsedGroups, null);
+    }
+
+    /** Toutes les colonnes de regroupement, du premier niveau au dernier ; vide sans regroupement. */
+    public List<String> groupColumns() {
+      if (groupBy == null) {
+        return List.of();
+      }
+      List<String> all = new java.util.ArrayList<>(List.of(groupBy));
+      groupLevels.stream().filter(level -> level != null && !level.isBlank() && !all.contains(level)).forEach(all::add);
+      return all;
+    }
+
+    /**
+     * Chemin de chaque groupe replié, une valeur par niveau depuis le premier. Avec un seul niveau, la table
+     * n'envoie que {@code collapsedGroups} (les valeurs) : chaque valeur est alors un chemin d'un élément.
+     */
+    public List<List<String>> collapsedPaths() {
+      return !collapsedGroupPaths.isEmpty() ? collapsedGroupPaths : collapsedGroups.stream().map(List::of).toList();
     }
   }
 
@@ -1576,13 +1624,23 @@ public final class NgTable {
   public record Page(int index, int size) {
   }
 
-  /** Résumé d'un groupe, calculé sur tout le groupe (repliés compris). */
-  public record GroupSummary(String key, long count, Map<String, Object> aggregates) {
+  /**
+   * Résumé d'un groupe, calculé sur tout le groupe (repliés compris).
+   *
+   * @param key      valeur du groupe à son niveau
+   * @param children sous-groupes (niveau suivant), dans l'ordre d'affichage ; {@code null} sur le dernier niveau
+   *                 et sous un groupe replié (la table ne les affiche pas)
+   */
+  public record GroupSummary(String key, long count, Map<String, Object> aggregates, List<GroupSummary> children) {
+
+    public GroupSummary(String key, long count, Map<String, Object> aggregates) {
+      this(key, count, aggregates, null);
+    }
   }
 
   /**
    * Réponse : la page de lignes, le total (groupes repliés exclus) et, si un regroupement
-   * est demandé, TOUS les groupes dans l'ordre d'affichage.
+   * est demandé, les groupes du premier niveau dans l'ordre d'affichage, chacun avec ses sous-groupes.
    */
   public record Result<T>(List<T> rows, long total, List<GroupSummary> groupSummaries) {
   }
@@ -1602,7 +1660,9 @@ public final class NgTable {
       Page page,
       String search,
       String groupBy,
+      List<String> groupLevels,
       List<String> collapsedGroups,
+      List<List<String>> collapsedGroupPaths,
       List<ExportColumn> columns,
       String format,
       String filename) {
@@ -1613,9 +1673,15 @@ public final class NgTable {
       filename = filename != null ? filename : "export";
     }
 
+    /** Export d'une requête à un seul niveau de regroupement (ou sans regroupement). */
+    public ExportRequest(Sort sort, List<Sort> sorts, Map<String, String> filters, Page page, String search, String groupBy,
+        List<String> collapsedGroups, List<ExportColumn> columns, String format, String filename) {
+      this(sort, sorts, filters, page, search, groupBy, null, collapsedGroups, null, columns, format, filename);
+    }
+
     /** La requête de la table (filtres, recherche, tri, regroupement). */
     public Query query() {
-      return new Query(sort, sorts, filters, page, search, groupBy, collapsedGroups);
+      return new Query(sort, sorts, filters, page, search, groupBy, groupLevels, collapsedGroups, collapsedGroupPaths);
     }
   }
 }
@@ -1751,7 +1817,7 @@ import java.util.stream.Stream;
 
 /**
  * Exécute une {@link NgTable.Query} sur une entité JPA : filtres, recherche globale, tri,
- * regroupement (groupes repliés exclus), pagination et résumés de groupes. JPA Criteria
+ * regroupement sur un ou plusieurs niveaux (groupes repliés exclus), pagination et résumés de groupes. JPA Criteria
  * uniquement : fonctionne avec Spring Boot 3 et 4, quelle que soit la base.
  *
  * @param <E> entité
@@ -1789,19 +1855,19 @@ public class NgTableJpaSearch<E> {
       throw new IllegalArgumentException(
           "Taille de page attendue entre 1 et " + maxPageSize + " (activez la pagination côté Angular)");
     }
-    NgTableColumn group = groupColumn(query);
+    List<NgTableColumn> groups = groupColumns(query);
 
-    // 1. La page : triée d'abord par la colonne de regroupement, sans les groupes repliés.
-    List<E> rows = rowsQuery(query, group, true)
+    // 1. La page : triée d'abord par les colonnes de regroupement (niveau après niveau), sans les groupes repliés.
+    List<E> rows = rowsQuery(query, groups, true)
         .setFirstResult(page.index() * page.size())
         .setMaxResults(page.size())
         .getResultList();
 
     // 2. Le total : lignes des groupes dépliés seulement (c'est ce que pagine la table).
-    long total = count(query, group, true);
+    long total = count(query, groups, true);
 
-    // 3. Les résumés : TOUS les groupes (repliés compris), dans le même ordre que les lignes.
-    List<NgTable.GroupSummary> summaries = group == null ? null : summaries(query, group, groupSort(query, group).descending());
+    // 3. Les résumés : les groupes de chaque niveau (repliés compris), dans le même ordre que les lignes.
+    List<NgTable.GroupSummary> summaries = groups.isEmpty() ? null : summaries(query, groups);
     return new NgTable.Result<>(rows, total, summaries);
   }
 
@@ -1810,7 +1876,7 @@ public class NgTableJpaSearch<E> {
    * toutes pages confondues, groupes repliés compris.
    */
   public long countAll(NgTable.Query query) {
-    return count(query, groupColumn(query), false);
+    return count(query, groupColumns(query), false);
   }
 
   /**
@@ -1819,22 +1885,22 @@ public class NgTableJpaSearch<E> {
    * Lues au fil de l'eau : à consommer dans une transaction, puis à fermer.
    */
   public Stream<E> streamAll(NgTable.Query query) {
-    return rowsQuery(query, groupColumn(query), false)
+    return rowsQuery(query, groupColumns(query), false)
         .setHint("org.hibernate.fetchSize", 500)
         .getResultStream();
   }
 
-  private TypedQuery<E> rowsQuery(NgTable.Query query, NgTableColumn group, boolean excludeCollapsed) {
+  private TypedQuery<E> rowsQuery(NgTable.Query query, List<NgTableColumn> groups, boolean excludeCollapsed) {
     CriteriaBuilder cb = em.getCriteriaBuilder();
     CriteriaQuery<E> cq = cb.createQuery(entity);
     Root<E> root = cq.from(entity);
-    cq.where(where(query, group, excludeCollapsed, cb, root));
+    cq.where(where(query, groups, excludeCollapsed ? Integer.MAX_VALUE : 0, cb, root));
     List<Order> orders = new ArrayList<>();
-    if (group != null) {
+    for (NgTableColumn group : groups) {
       orders.add(order(cb, path(root, group.attribute), groupSort(query, group).descending()));
     }
     for (NgTable.Sort sort : query.sorts()) {
-      if (group == null || !sort.columnId().equals(group.id)) {
+      if (groups.stream().noneMatch(group -> group.id.equals(sort.columnId()))) {
         NgTableColumn column = column(sort.columnId(), c -> c.sortable, "triable");
         orders.add(order(cb, path(root, column.attribute), sort.descending()));
       }
@@ -1844,19 +1910,20 @@ public class NgTableJpaSearch<E> {
     return em.createQuery(cq);
   }
 
-  private long count(NgTable.Query query, NgTableColumn group, boolean excludeCollapsed) {
+  private long count(NgTable.Query query, List<NgTableColumn> groups, boolean excludeCollapsed) {
     CriteriaBuilder cb = em.getCriteriaBuilder();
     CriteriaQuery<Long> cq = cb.createQuery(Long.class);
     Root<E> root = cq.from(entity);
-    cq.select(cb.count(root)).where(where(query, group, excludeCollapsed, cb, root));
+    cq.select(cb.count(root)).where(where(query, groups, excludeCollapsed ? Integer.MAX_VALUE : 0, cb, root));
     return em.createQuery(cq).getSingleResult();
   }
 
-  private NgTableColumn groupColumn(NgTable.Query query) {
-    return query.groupBy() == null ? null : column(query.groupBy(), c -> c.groupable, "regroupable");
+  /** Colonnes de regroupement, du premier niveau au dernier : {@code groupBy}, puis {@code groupLevels}. */
+  private List<NgTableColumn> groupColumns(NgTable.Query query) {
+    return query.groupColumns().stream().map(id -> column(id, c -> c.groupable, "regroupable")).toList();
   }
 
-  /** Sens de tri de la colonne de regroupement : celui de son niveau de tri s'il existe, croissant sinon. */
+  /** Sens de tri d'une colonne de regroupement : celui de son niveau de tri s'il existe, croissant sinon. */
   private static NgTable.Sort groupSort(NgTable.Query query, NgTableColumn group) {
     return query.sorts().stream()
         .filter(sort -> sort.columnId().equals(group.id))
@@ -1864,33 +1931,79 @@ public class NgTableJpaSearch<E> {
         .orElse(new NgTable.Sort(group.id, "asc"));
   }
 
-  private List<NgTable.GroupSummary> summaries(NgTable.Query query, NgTableColumn group, boolean descending) {
-    CriteriaBuilder cb = em.getCriteriaBuilder();
-    CriteriaQuery<Tuple> cq = cb.createTupleQuery();
-    Root<E> root = cq.from(entity);
-    Path<Object> key = path(root, group.attribute);
+  /**
+   * Résumés de tous les niveaux : un {@code GROUP BY} par niveau (sur les colonnes du premier niveau à celui-ci),
+   * puis chaque groupe est rangé sous son parent. Les sous-groupes d'un groupe replié ne sont pas calculés : la
+   * table ne les affiche pas, et un regroupement fin peut en compter des milliers.
+   */
+  private List<NgTable.GroupSummary> summaries(NgTable.Query query, List<NgTableColumn> groups) {
     List<NgTableColumn> aggregated = columns.values().stream().filter(c -> c.aggregate != null).toList();
-    List<Selection<?>> selections = new ArrayList<>(List.of(key, cb.count(root)));
-    for (NgTableColumn column : aggregated) {
-      selections.add(aggregate(cb, path(root, column.attribute), column.aggregate));
-    }
-    cq.select(cb.tuple(selections.toArray(Selection<?>[]::new)))
-        .where(where(query, group, false, cb, root))
-        .groupBy(key)
-        .orderBy(order(cb, key, descending));
+    List<List<String>> collapsed = query.collapsedPaths();
+    List<NgTable.GroupSummary> roots = new ArrayList<>();
+    Map<List<String>, NgTable.GroupSummary> byPath = new LinkedHashMap<>();
 
-    List<NgTable.GroupSummary> summaries = new ArrayList<>();
-    for (Tuple tuple : em.createQuery(cq).getResultList()) {
-      Map<String, Object> aggregates = new LinkedHashMap<>();
-      for (int i = 0; i < aggregated.size(); i++) {
-        aggregates.put(aggregated.get(i).id, tuple.get(i + 2));
+    for (int depth = 0; depth < groups.size(); depth++) {
+      CriteriaBuilder cb = em.getCriteriaBuilder();
+      CriteriaQuery<Tuple> cq = cb.createTupleQuery();
+      Root<E> root = cq.from(entity);
+      List<Expression<?>> keys = new ArrayList<>();
+      List<Order> orders = new ArrayList<>();
+      for (NgTableColumn group : groups.subList(0, depth + 1)) {
+        Path<Object> key = path(root, group.attribute);
+        keys.add(key);
+        orders.add(order(cb, key, groupSort(query, group).descending()));
       }
-      summaries.add(new NgTable.GroupSummary(groupKey(tuple.get(0)), tuple.get(1, Long.class), aggregates));
+      List<Selection<?>> selections = new ArrayList<>(keys);
+      selections.add(cb.count(root));
+      for (NgTableColumn column : aggregated) {
+        selections.add(aggregate(cb, path(root, column.attribute), column.aggregate));
+      }
+      // Niveau 0 : tous les groupes. Niveau d : seulement sous les groupes dont aucun parent n'est replié.
+      cq.select(cb.tuple(selections.toArray(Selection<?>[]::new)))
+          .where(where(query, groups, depth, cb, root))
+          .groupBy(keys)
+          .orderBy(orders);
+
+      boolean lastLevel = depth == groups.size() - 1;
+      for (Tuple tuple : em.createQuery(cq).getResultList()) {
+        List<String> path = new ArrayList<>();
+        for (int level = 0; level <= depth; level++) {
+          path.add(groupKey(tuple.get(level)));
+        }
+        Map<String, Object> aggregates = new LinkedHashMap<>();
+        for (int i = 0; i < aggregated.size(); i++) {
+          aggregates.put(aggregated.get(i).id, tuple.get(depth + 2 + i));
+        }
+        NgTable.GroupSummary summary = new NgTable.GroupSummary(path.get(depth), tuple.get(depth + 1, Long.class), aggregates,
+            lastLevel || collapsed.contains(path) ? null : new ArrayList<>());
+        byPath.put(path, summary);
+        if (depth == 0) {
+          roots.add(summary);
+        } else {
+          NgTable.GroupSummary parent = byPath.get(path.subList(0, depth));
+          if (parent != null && parent.children() != null) {
+            parent.children().add(summary);
+          }
+        }
+      }
     }
-    return summaries;
+    return roots;
   }
 
-  private Predicate where(NgTable.Query query, NgTableColumn group, boolean excludeCollapsed, CriteriaBuilder cb, Root<E> root) {
+  /**
+   * Filtres et recherche globale d'une requête, sans regroupement ni pagination : de quoi restreindre
+   * une autre requête (le pivot) aux lignes que la table affiche.
+   */
+  public Predicate filterPredicate(NgTable.Query query, CriteriaBuilder cb, Root<E> root) {
+    return where(query, List.of(), 0, cb, root);
+  }
+
+  /**
+   * @param collapsedDepth longueur maximale des chemins repliés à exclure : 0 pour n'en exclure aucun,
+   *                       {@code Integer.MAX_VALUE} pour les exclure tous (la page et son total), {@code d} pour
+   *                       ne garder que les lignes dont aucun des {@code d} premiers niveaux n'est replié
+   */
+  private Predicate where(NgTable.Query query, List<NgTableColumn> groups, int collapsedDepth, CriteriaBuilder cb, Root<E> root) {
     List<Predicate> predicates = new ArrayList<>();
     query.filters().forEach((columnId, value) -> {
       if (value != null && !value.isBlank()) {
@@ -1910,10 +2023,43 @@ public class NgTableJpaSearch<E> {
       }
     }
 
-    if (excludeCollapsed && group != null && !query.collapsedGroups().isEmpty()) {
-      predicates.add(notCollapsed(query.collapsedGroups(), cb, path(root, group.attribute)));
+    if (collapsedDepth > 0 && !groups.isEmpty()) {
+      // Premier niveau : une seule liste `NOT IN`. Sous-groupes : une condition par chemin replié.
+      List<String> firstLevel = new ArrayList<>();
+      for (List<String> collapsedPath : query.collapsedPaths()) {
+        if (collapsedPath.isEmpty() || collapsedPath.size() > groups.size()) {
+          throw new IllegalArgumentException("Chemin de groupe replié invalide : " + collapsedPath);
+        }
+        if (collapsedPath.size() > collapsedDepth) {
+          continue;
+        }
+        if (collapsedPath.size() == 1) {
+          firstLevel.add(collapsedPath.get(0));
+        } else {
+          predicates.add(cb.not(inGroup(collapsedPath, groups, cb, root)));
+        }
+      }
+      if (!firstLevel.isEmpty()) {
+        predicates.add(notCollapsed(firstLevel, cb, path(root, groups.get(0).attribute)));
+      }
     }
     return cb.and(predicates.toArray(Predicate[]::new));
+  }
+
+  /**
+   * La ligne appartient au groupe de ce chemin : chaque niveau a la valeur attendue. Jamais « inconnu » au sens
+   * SQL (une colonne NULL donne faux, pas NULL), pour que {@code NOT} garde bien les lignes des autres groupes.
+   */
+  private Predicate inGroup(List<String> groupPath, List<NgTableColumn> groups, CriteriaBuilder cb, Root<E> root) {
+    List<Predicate> levels = new ArrayList<>();
+    for (int depth = 0; depth < groupPath.size(); depth++) {
+      Path<Object> column = path(root, groups.get(depth).attribute);
+      String key = groupPath.get(depth);
+      levels.add(key == null || key.isEmpty()
+          ? cb.isNull(column)
+          : cb.and(cb.isNotNull(column), cb.equal(column, convert(column.getJavaType(), key))));
+    }
+    return cb.and(levels.toArray(Predicate[]::new));
   }
 
   /** Exclut les groupes repliés. La clé {@code ""} désigne le groupe des valeurs vides (NULL). */
@@ -1943,6 +2089,7 @@ public class NgTableJpaSearch<E> {
           .filter(part -> !part.isEmpty())
           .map(part -> convert(path.getJavaType(), part))
           .toList());
+      case SET -> setFilter(value, cb, path);
       case BOOLEAN -> cb.equal(path, "true".equalsIgnoreCase(value) || "1".equals(value));
       case NUMBER -> numberFilter(value, cb, (Expression<? extends Number>) (Expression<?>) path, path);
       case DATE -> dateFilter(value, cb, path);
@@ -1950,6 +2097,67 @@ public class NgTableJpaSearch<E> {
     };
   }
 
+  /**
+   * Filtre « ensemble de valeurs » : {@code path IN (...)}, plus {@code IS NULL} quand la valeur vide est cochée. Aucune
+   * valeur cochée ({@code []}) ne garde aucune ligne.
+   */
+  private Predicate setFilter(String json, CriteriaBuilder cb, Path<Object> path) {
+    List<String> keys = parseStringArray(json);
+    boolean blank = keys.contains("");
+    List<Object> values = keys.stream().filter(key -> !key.isEmpty()).distinct().map(key -> convert(path.getJavaType(), key)).toList();
+    Predicate in = values.isEmpty() ? cb.disjunction() : path.in(values);
+    return blank ? cb.or(in, cb.isNull(path)) : in;
+  }
+
+  /** Tableau JSON de chaînes, sans dépendance : {@code ["a","b\"c"]}. Toute autre forme est refusée (400 côté contrôleur). */
+  public static List<String> parseStringArray(String json) {
+    String text = json.trim();
+    if (!text.startsWith("[") || !text.endsWith("]")) {
+      throw new IllegalArgumentException("Un filtre « set » est un tableau JSON de chaînes : " + json);
+    }
+    List<String> values = new ArrayList<>();
+    int i = 1;
+    int end = text.length() - 1;
+    while (i < end) {
+      char c = text.charAt(i);
+      if (c == ' ' || c == ',' || c == '\n' || c == '\t' || c == '\r') {
+        i++;
+      } else if (c == '"') {
+        StringBuilder value = new StringBuilder();
+        i++;
+        while (true) {
+          if (i >= end + 1) {
+            throw new IllegalArgumentException("Chaîne JSON non terminée : " + json);
+          }
+          char d = text.charAt(i++);
+          if (d == '"') {
+            break;
+          }
+          if (d != '\\') {
+            value.append(d);
+            continue;
+          }
+          char escaped = text.charAt(i++);
+          switch (escaped) {
+            case 'n' -> value.append('\n');
+            case 't' -> value.append('\t');
+            case 'r' -> value.append('\r');
+            case 'b' -> value.append('\b');
+            case 'f' -> value.append('\f');
+            case 'u' -> {
+              value.append((char) Integer.parseInt(text.substring(i, i + 4), 16));
+              i += 4;
+            }
+            default -> value.append(escaped); // \" \\ \/
+          }
+        }
+        values.add(value.toString());
+      } else {
+        throw new IllegalArgumentException("Un filtre « set » ne contient que des chaînes : " + json);
+      }
+    }
+    return values;
+  }
   /** {@code 42}, {@code =42}, {@code !=42}, {@code >42}, {@code >=42}, {@code <42}, {@code <=42}, {@code 10..50}. */
   private Predicate numberFilter(String value, CriteriaBuilder cb, Expression<? extends Number> number, Path<Object> path) {
     if (value.contains("..")) {
@@ -2952,7 +3160,7 @@ interface NgTableFilterConfig {
 | `virtualScroll`             | `boolean`                                                        | `false`   | Défilement virtuel : seules les lignes visibles sont rendues (voir Étape 10quater).                                   |
 | `groupingEnabled`           | `boolean`                                                        | `false`   | Bouton « Grouper » (local et remote), voir Étape 10ter.                                                              |
 | `groupBy`                   | `string \| null` (`model`)                                       | `null`    | Colonne de regroupement ; liable en `[(groupBy)]`, émet `(groupByChange)`.                                          |
-| `groupLevels`               | `string[]` (`model`)                                           | `[]`      | Niveaux de regroupement supplémentaires (sous-groupes), mode local ; liable en `[(groupLevels)]`. |
+| `groupLevels`               | `string[]` (`model`)                                           | `[]`      | Niveaux de regroupement supplémentaires (sous-groupes), local et `remote` ; liable en `[(groupLevels)]`. |
 | `groupPanel`                | `boolean`                                                      | `false`   | Panneau de regroupement au-dessus du tableau (dépôt d'en-têtes, puces réordonnables) ; avec `groupingEnabled`. |
 | `groupSummaries`            | `readonly NgTableGroupSummary[] \| null`                         | `null`    | Mode `remote` + regroupement : tous les groupes, dans l'ordre, avec compte et agrégats calculés par le serveur. Rend les groupes repliables. |
 | `showTotals`                | `boolean`                                                        | `false`   | Ligne de totaux (colonnes avec `aggregate`, mode local).                                                             |

@@ -29,12 +29,18 @@ export type NgTableDataMode = 'local' | 'remote';
  * repliés, dont le serveur ne renvoie aucune ligne.
  */
 export interface NgTableGroupSummary {
-  /** Valeur de la colonne de regroupement en texte (jour `YYYY-MM-DD` pour une date, `''` si vide). */
+  /** Valeur de la colonne de regroupement de ce niveau, en texte (jour `YYYY-MM-DD` pour une date, `''` si vide). */
   key: string;
   /** Nombre de lignes du groupe (repliés compris : c'est le nombre affiché dans l'en-tête). */
   count?: number;
   /** Agrégats par id de colonne (nombre formaté par la table, ou texte affiché tel quel). */
   aggregates?: Record<string, unknown>;
+  /**
+   * Regroupement sur plusieurs niveaux (`groupLevels`) : les sous-groupes de ce groupe, dans l'ordre, chacun avec
+   * son compte et ses agrégats. Absent ou vide sur le dernier niveau. Le serveur peut l'omettre pour un groupe
+   * replié : ses sous-groupes ne sont pas affichés.
+   */
+  children?: NgTableGroupSummary[] | null;
 }
 
 /**
@@ -163,13 +169,22 @@ export interface NgTableRemoteQuery {
    * triées d'abord par cette colonne, puis par `sorts`.
    */
   groupBy?: string | null;
-  /** Niveaux de regroupement supplémentaires (après `groupBy`), mode local. */
+  /**
+   * Niveaux de regroupement supplémentaires (après `groupBy`), dans l'ordre ; présent seulement s'il y en a. Le
+   * serveur trie par `groupBy`, puis par chacun de ces niveaux, puis par `sorts`.
+   */
   groupLevels?: string[];
   /**
    * Groupes repliés (clés, voir `NgTableGroupSummary.key`). Le serveur exclut leurs
-   * lignes : un groupe replié n'occupe aucune ligne de la pagination.
+   * lignes : un groupe replié n'occupe aucune ligne de la pagination. Avec plusieurs niveaux, lisez plutôt
+   * `collapsedGroupPaths` : ici, la clé d'un sous-groupe est son chemin, valeurs séparées par le caractère U+001F.
    */
   collapsedGroups?: string[];
+  /**
+   * Regroupement sur plusieurs niveaux : chemin de chaque groupe replié, une valeur par niveau depuis le premier
+   * (`["VALIDEE"]` : tout le groupe ; `["VALIDEE", "true"]` : ce seul sous-groupe). Présent seulement avec `groupLevels`.
+   */
+  collapsedGroupPaths?: string[][];
   /** Filtre avancé (conditions ET / OU, voir `[advancedFilter]`) ; absent s'il n'y en a pas. À appliquer en plus de `filters`. */
   advancedFilter?: NgTableFilterGroup | null;
 }
@@ -457,7 +472,7 @@ export interface NgTableQueryState {
   pageSize: number;
   /** Colonne de regroupement (`null` si aucun). */
   groupBy: string | null;
-  /** Niveaux de regroupement supplémentaires, mode local (absent = aucun). */
+  /** Niveaux de regroupement supplémentaires (absent = aucun). */
   groupLevels?: string[];
   /** Clés des groupes repliés. */
   collapsedGroups: string[];

@@ -1,13 +1,15 @@
 import {computed, effect, signal, untracked} from '@angular/core';
 import {draggedTableColumn, NG_TABLE_COLUMN_DRAG_TYPE} from '../column-drag';
 import {
-    buildConsecutiveGroups,
+    buildConsecutiveGroupTree,
     buildGroupTree,
     computeAggregate,
     flattenGroups,
     groupedUnits,
     NgTableGroupRow,
     openGroupHeaders,
+    remoteExpandedRowCount,
+    remoteSummariesByPath,
     RowGroup,
 } from '../row-grouping';
 import type {NgTableColumn} from '../ng-table.models';
@@ -55,14 +57,11 @@ export class TableGrouping<T> {
     return id ? (this.table.columns().find((column) => column.id === id) ?? null) : null;
   });
 
-  /** Colonnes de regroupement, dans l'ordre des niveaux ; les niveaux supplémentaires ne valent qu'en mode local. */
+  /** Colonnes de regroupement, dans l'ordre des niveaux (mode local comme `remote`). */
   readonly groupColumns = computed(() => {
     const first = this.groupColumn();
     if (!first) {
       return [];
-    }
-    if (this.table.dataMode() === 'remote') {
-      return [first];
     }
     const seen = new Set([first.id]);
     const more: NgTableColumn<T>[] = [];
@@ -88,10 +87,8 @@ export class TableGrouping<T> {
     () => this.table.tree.active() || !!this.table.detailRowTemplate() || (this.groupColumns().length > 0 && this.groupsCollapsible()),
   );
 
-  /** Résumés serveur par clé de groupe. */
-  private readonly summariesByKey = computed(
-    () => new Map((this.table.groupSummaries() ?? []).map((summary) => [summary.key, summary] as const)),
-  );
+  /** Résumés serveur de tous les niveaux, par clé complète de groupe (chemin depuis le premier niveau). */
+  private readonly summariesByKey = computed(() => remoteSummariesByPath(this.table.groupSummaries() ?? []));
 
   /** Colonnes proposées dans le menu « Grouper ». */
   readonly groupableColumns = computed(() =>
@@ -112,7 +109,7 @@ export class TableGrouping<T> {
       return null;
     }
     if (this.table.dataMode() === 'remote') {
-      return buildConsecutiveGroups(this.table.rows(), column);
+      return buildConsecutiveGroupTree(this.table.rows(), this.groupColumns());
     }
     const sort = this.table.sorting.sortState();
     const descending = sort.columnId === column.id && sort.direction === 'desc';
@@ -171,8 +168,8 @@ export class TableGrouping<T> {
     const result = new Map<string, Record<string, string>>();
     const columns = this.table.columns().filter((column) => column.aggregate);
     if (this.table.dataMode() === 'remote') {
-      for (const summary of this.table.groupSummaries() ?? []) {
-        result.set(summary.key, this.formatAggregates(columns, summary.aggregates ?? {}));
+      for (const [key, summary] of this.summariesByKey()) {
+        result.set(key, this.formatAggregates(columns, summary.aggregates ?? {}));
       }
       return result;
     }
@@ -201,13 +198,35 @@ export class TableGrouping<T> {
     }
   }
 
-  /** Ajoute un niveau de regroupement ; en mode `remote` (un seul niveau) la colonne remplace l'actuelle. */
+  /** Niveau de regroupement d'une colonne, à partir de 1 ; 0 si elle ne regroupe pas. */
+  groupLevelOf(columnId: string): number {
+    return this.groupColumns().findIndex((column) => column.id === columnId) + 1;
+  }
+
+  /** Les niveaux en place, du premier au dernier : « Statut › Client ». */
+  groupLevelsText(): string {
+    return this.groupColumns().map((column) => column.header).join(' › ');
+  }
+
+  /** Menu « Grouper » : coche ou décoche une colonne. Cochée, elle devient le dernier niveau ; décochée, les suivants remontent. */
+  toggleGroupLevel(columnId: string): void {
+    const ids = this.groupColumns().map((column) => column.id);
+    const index = ids.indexOf(columnId);
+    if (index === -1) {
+      ids.push(columnId);
+    } else {
+      ids.splice(index, 1);
+    }
+    this.setGroupColumns(ids);
+  }
+
+  /** Ajoute un niveau de regroupement, après les niveaux en place. */
   addGroupLevel(columnId: string): void {
     const ids = this.groupColumns().map((column) => column.id);
     if (ids.includes(columnId)) {
       return;
     }
-    this.setGroupColumns(this.table.dataMode() === 'remote' ? [columnId] : [...ids, columnId]);
+    this.setGroupColumns([...ids, columnId]);
   }
 
   removeGroupLevel(index: number): void {
@@ -321,10 +340,7 @@ export class TableGrouping<T> {
     }
     const size = this.table.pageSize();
     if (this.table.paging.pagingActive() && size > 0) {
-      const expandedRows = (this.table.groupSummaries() ?? []).reduce(
-        (total, summary) => total + (keys.has(summary.key) ? 0 : (summary.count ?? 0)),
-        0,
-      );
+      const expandedRows = remoteExpandedRowCount(this.table.groupSummaries() ?? [], keys);
       const lastPage = Math.max(0, Math.ceil(expandedRows / size) - 1);
       if (this.table.pageIndex() > lastPage) {
         this.table.pageIndex.set(lastPage);

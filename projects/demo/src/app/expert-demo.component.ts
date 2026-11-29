@@ -132,6 +132,16 @@ type CellTemplate = NgTableColumn<Commande>['cellTemplate'];
         </button>
         <mat-slide-toggle [checked]="english()" (change)="english.set($event.checked)">Textes en anglais</mat-slide-toggle>
         <mat-slide-toggle [checked]="grouping()" [disabled]="continuous()" (change)="setGrouping($event.checked)">Regroupement (côté serveur)</mat-slide-toggle>
+        @if (grouping()) {
+          <span>
+            <span class="setting-label">Niveaux de regroupement</span>
+            <mat-button-toggle-group [value]="groupDepth()" (change)="setGroupDepth($event.value)" aria-label="Niveaux de regroupement">
+              <mat-button-toggle [value]="1">Statut</mat-button-toggle>
+              <mat-button-toggle [value]="2">Statut, puis client</mat-button-toggle>
+              <mat-button-toggle [value]="3">Statut, client, puis date</mat-button-toggle>
+            </mat-button-toggle-group>
+          </span>
+        }
       </div>
     </div>
 
@@ -149,6 +159,7 @@ type CellTemplate = NgTableColumn<Commande>['cellTemplate'];
           [multiSort]="true"
           [groupingEnabled]="grouping()"
           [(groupBy)]="groupBy"
+          [(groupLevels)]="groupLevels"
           [groupSummaries]="groupSummaries()"
           [showActiveFiltersBar]="true"
           [paginator]="!continuous()"
@@ -226,6 +237,10 @@ type CellTemplate = NgTableColumn<Commande>['cellTemplate'];
         <li>Regroupement côté serveur : <code>groupBy</code> part dans la requête, le serveur trie par groupe et renvoie le
           compte et la somme de chaque groupe (<code>[groupSummaries]</code>), calculés sur tout le groupe et pas sur la page.
           Les groupes se replient : <code>collapsedGroups</code> part dans la requête et le serveur exclut leurs lignes.</li>
+        <li>Plusieurs niveaux côté serveur : <code>[(groupLevels)]</code> ajoute des sous-groupes (statut, puis client, puis date).
+          La requête porte <code>groupLevels</code> et <code>collapsedGroupPaths</code> (un chemin par groupe replié) ; le serveur
+          trie par niveau et renvoie les sous-groupes dans <code>children</code>, avec leur compte et leur somme. Les niveaux
+          se choisissent ci-dessus, ou dans le panneau de regroupement de la table.</li>
         <li>Vrai backend au choix : Spring Boot + JPA (<code>examples/spring-boot-backend</code>), appelé par
           <code>fetch</code> via le proxy <code>/api</code> de <code>npm start</code>.</li>
         <li>Export généré côté serveur (<code>exportMode='remote'</code>) : <code>(remoteExportRequested)</code> porte la
@@ -274,6 +289,14 @@ export class ExpertDemoComponent {
   protected readonly labelsEn = NG_TABLE_LABELS_EN;
   protected readonly grouping = signal(false);
   protected readonly groupBy = signal<string | null>(null);
+  /** Niveaux après le premier : envoyés au serveur dans `groupLevels`. */
+  protected readonly groupLevels = signal<string[]>([]);
+  /** Nombre de niveaux en place (le panneau de regroupement de la table peut aussi les changer). */
+  protected readonly groupDepth = computed(() => {
+    const levels = [this.groupBy(), ...this.groupLevels()].join(',');
+    // Aucun des trois choix n'est coché quand le menu « Grouper » a composé d'autres niveaux.
+    return ['statut', 'statut,client', 'statut,client,dateCommande'].indexOf(levels) + 1;
+  });
   protected readonly groupSummaries = signal<NgTableGroupSummary[] | null>(null);
   /** Défilement continu : la table demande elle-même les blocs à afficher (`getRows`). */
   protected readonly continuous = signal(false);
@@ -374,6 +397,7 @@ export class ExpertDemoComponent {
     if (continuous) {
       this.grouping.set(false);
       this.groupBy.set(null);
+      this.groupLevels.set([]);
     } else {
       this.pageIndex.set(0);
       void this.load({...this.lastQuery, page: {index: 0, size: this.pageSize()}});
@@ -489,7 +513,15 @@ export class ExpertDemoComponent {
 
   protected setGrouping(enabled: boolean): void {
     this.grouping.set(enabled);
-    this.groupBy.set(enabled ? 'statut' : null); // un regroupement par défaut pour voir tout de suite l'effet
+    // Deux niveaux par défaut, pour voir tout de suite les sous-groupes calculés par le serveur.
+    this.groupBy.set(enabled ? 'statut' : null);
+    this.groupLevels.set(enabled ? ['client'] : []);
+  }
+
+  /** Un, deux ou trois niveaux : statut, puis client, puis date. */
+  protected setGroupDepth(depth: number): void {
+    this.groupBy.set('statut');
+    this.groupLevels.set(['client', 'dateCommande'].slice(0, depth - 1));
   }
 
   protected applyPreset(): void {
