@@ -448,7 +448,8 @@ test('panneau de détail : Flèche bas et Flèche haut changent de ligne, le pan
   await expect(reference(1)).toBeFocused();
   await expect(panel.locator('.titre')).toHaveText('CMD-000002');
   // La position est dans une région polie : un lecteur d'écran l'annonce à chaque changement de ligne.
-  await expect(panel.locator('.ngt-detail-panel__position')).toHaveAttribute('aria-live', 'polite');
+  await expect(panel.locator('.ngt-detail-panel__position-spoken')).toHaveAttribute('aria-live', 'polite');
+  await expect(panel.locator('.ngt-detail-panel__position-spoken')).toHaveText('Ligne 2 sur 45');
   await expect(panel.locator('.ngt-detail-panel__position')).toHaveText('Ligne 2 / 45');
   await page.keyboard.press('ArrowUp');
   await expect(panel.locator('.titre')).toHaveText('CMD-000001');

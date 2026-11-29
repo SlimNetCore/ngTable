@@ -6,12 +6,15 @@
          class="ngt-detail-panel">
     @if (!table.detailPanelMaximized()) {
       <div (keydown)="table.detail.onPanelResizeKeydown($event)" (pointerdown)="table.detail.onPanelResizeStart($event)"
-           [attr.aria-label]="table.effectiveLabels().detailPanelResize" [attr.aria-valuenow]="table.detailPanelWidth()"
+           [attr.aria-label]="table.effectiveLabels().detailPanelResize" [attr.aria-valuemin]="table.detail.panelMinWidth"
+           [attr.aria-valuenow]="table.detail.panelWidthValue()" [attr.aria-valuetext]="table.detail.panelWidthValue() + ' px'"
            aria-orientation="vertical" class="ngt-detail-panel__resize" role="separator" tabindex="0"></div>
     }
     <div class="ngt-detail-panel__bar">
       <span class="ngt-detail-panel__title">{{ table.effectiveLabels().detailPanelTitle }}</span>
-      <span aria-live="polite" class="ngt-detail-panel__position">{{ table.detail.panelPositionText() }}</span>
+      <!-- À l'écran « Ligne 3 / 120 » ; un lecteur d'écran lirait « barre oblique » : il reçoit « Ligne 3 sur 120 ». -->
+      <span aria-hidden="true" class="ngt-detail-panel__position">{{ table.detail.panelPositionText() }}</span>
+      <span aria-live="polite" class="ngt-visually-hidden ngt-detail-panel__position-spoken">{{ table.detail.panelPositionSpoken() }}</span>
       <button (click)="table.detail.showPanelNeighbour(-1)" [attr.aria-label]="table.effectiveLabels().detailPanelPrevious"
               [disabled]="!table.detail.canShowPanelNeighbour(-1)" [title]="table.effectiveLabels().detailPanelPrevious"
               class="ngt-detail-panel__button ngt-detail-panel__button--previous" type="button">

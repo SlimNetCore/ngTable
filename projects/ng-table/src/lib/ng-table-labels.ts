@@ -217,6 +217,8 @@ export interface NgTableLabels {
   detailPanelNext: string;
   /** Position de la ligne montrée ; `{index}` (à partir de 1) et `{total}`. */
   detailPanelPosition: string;
+  /** La même position, dite par un lecteur d'écran (sans barre oblique) ; `{index}` et `{total}`. */
+  detailPanelPositionSpoken: string;
   detailPanelMaximize: string;
   detailPanelRestore: string;
   /** Nom accessible du bord du panneau, que l'on tire pour le redimensionner. */
@@ -430,6 +432,7 @@ export const NG_TABLE_DEFAULT_LABELS: NgTableLabels = {
   detailPanelPrevious: 'Ligne précédente',
   detailPanelNext: 'Ligne suivante',
   detailPanelPosition: 'Ligne {index} / {total}',
+  detailPanelPositionSpoken: 'Ligne {index} sur {total}',
   detailPanelMaximize: 'Agrandir le détail',
   detailPanelRestore: 'Réduire le détail',
   detailPanelResize: 'Largeur du panneau de détail',
@@ -640,6 +643,7 @@ export const NG_TABLE_LABELS_EN: NgTableLabels = {
   detailPanelPrevious: 'Previous row',
   detailPanelNext: 'Next row',
   detailPanelPosition: 'Row {index} / {total}',
+  detailPanelPositionSpoken: 'Row {index} of {total}',
   detailPanelMaximize: 'Maximize details',
   detailPanelRestore: 'Restore details',
   detailPanelResize: 'Details panel width',

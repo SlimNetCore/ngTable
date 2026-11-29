@@ -157,7 +157,7 @@ test('panneau de détail : la position est annoncée ligne après ligne, et le c
   const log = await nvda.spokenPhraseLog();
   journal('panneau-detail', log);
   expect(afterOneRow, 'la cellule de la ligne suivante est lue').toContain('CMD-000002');
-  expect(afterOneRow, 'la position dans le panneau est annoncée').toMatch(/Ligne 2 \/ 45/);
+  expect(afterOneRow, 'la position dans le panneau est annoncée').toMatch(/Ligne 2 sur 45/);
   expect(log.join(' | '), 'le changement de page est annoncé').toMatch(/Page 2 sur 5/);
   expect(log.join(' | '), 'la première ligne de la nouvelle page est lue').toContain('CMD-000011');
 });

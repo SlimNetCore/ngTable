@@ -24,6 +24,8 @@ export type TableDetailHost<T> = Pick<
 
 /** Largeur minimale du panneau de détail, et place laissée à la grille quand on l'élargit (px). */
 const PANEL_MIN_WIDTH = 240;
+/** Largeur du panneau tant que personne ne l'a changée : celle de `--ngt-detail-panel-width` (px). */
+const PANEL_DEFAULT_WIDTH = 340;
 const GRID_MIN_WIDTH = 160;
 /** Pas du redimensionnement au clavier (px). */
 const PANEL_KEY_STEP = 24;
@@ -183,6 +185,17 @@ export class TableDetail<T> {
   readonly panelPositionText = computed(() =>
     this.table.effectiveLabels().detailPanelPosition.replace('{index}', `${this.panelIndex() + 1}`).replace('{total}', `${this.panelTotal()}`),
   );
+
+  /** La même position pour un lecteur d'écran : « Ligne 3 sur 120 », sans barre oblique à épeler. */
+  readonly panelPositionSpoken = computed(() =>
+    this.table.effectiveLabels().detailPanelPositionSpoken.replace('{index}', `${this.panelIndex() + 1}`).replace('{total}', `${this.panelTotal()}`),
+  );
+
+  /** Largeur minimale du panneau, pour le séparateur (`aria-valuemin`). */
+  readonly panelMinWidth = PANEL_MIN_WIDTH;
+
+  /** Largeur annoncée par le séparateur : celle retenue, sinon la largeur par défaut. */
+  readonly panelWidthValue = computed(() => this.table.detailPanelWidth() ?? PANEL_DEFAULT_WIDTH);
 
   /**
    * Changement de page demandé par le panneau : au bout de la page, « suivant » passe à la page suivante et ouvrira
