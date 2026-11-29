@@ -180,6 +180,13 @@ export class NgTableComponent<T = any> implements OnDestroy {
    */
   readonly pinColumnsOnMobile = input(false);
   /**
+   * Présentation quand la table est à l'étroit (600 px ou moins, ou fenêtre de 760 px ou moins) : `'table'` (défaut)
+   * garde les colonnes et défile de côté ; `'cards'` montre chaque ligne comme une carte, la première colonne en
+   * titre et les autres en « libellé : valeur ». L'en-tête n'est pas affiché en cartes : le tri et les filtres
+   * restent accessibles par la barre d'outils et le panneau latéral.
+   */
+  readonly mobileLayout = input<'table' | 'cards'>('table');
+  /**
    * Hauteur maximale de la zone des lignes (toute valeur CSS : `'600px'`, `'70vh'`) ;
    * au-delà, le défilement vertical se fait À L'INTÉRIEUR de la table.
    */

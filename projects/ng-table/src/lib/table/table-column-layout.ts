@@ -21,7 +21,7 @@ const DETAIL_TOGGLE_COLUMN_WIDTH_PX = 44;
 export type TableColumnLayoutHost<T> = Pick<
   NgTableComponent<T>,
   'autoSizeColumns' | 'columnOrder' | 'columnVisibility' | 'columnVisibilityChange' | 'columns' | 'dataMode' | 'destroyRef' |
-  'detailRowTemplate' | 'detailRowToggleButton' | 'groupBy' | 'hostElement' | 'minTableWidthPx' | 'pinColumnsOnMobile' | 'referenceColumn' |
+  'detailRowTemplate' | 'detailRowToggleButton' | 'groupBy' | 'hostElement' | 'minTableWidthPx' | 'mobileLayout' | 'pinColumnsOnMobile' | 'referenceColumn' |
   'rowDrag' | 'rowSelectionEnabled' | 'tableElement' | 'virtualColumns'
 > & {
   readonly columnResize: Pick<TableColumnResize<T>, 'fitColumnToContent'>;
@@ -36,7 +36,7 @@ export class TableColumnLayout<T> {
   constructor(private readonly table: TableColumnLayoutHost<T>) {}
 
   /** Virtualisation horizontale effective (pas en vue mobile, où les colonnes sont déjà réduites). */
-  readonly columnVirtualization = computed(() => this.table.virtualColumns() && !this.isMobileView());
+  readonly columnVirtualization = computed(() => this.table.virtualColumns() && !this.isMobileView() && !this.cardsActive());
 
   readonly scrollLeft = signal(0);
   readonly viewportWidth = signal(0);
@@ -269,7 +269,7 @@ export class TableColumnLayout<T> {
   readonly pinnedSides = computed(() => {
     const reference = this.table.referenceColumn();
     const sides = new Map<string, 'left' | 'right'>();
-    if (this.narrowHost() && !this.table.pinColumnsOnMobile()) {
+    if (this.narrowHost() && (!this.table.pinColumnsOnMobile() || this.cardsActive())) {
       return sides;
     }
     for (const column of this.table.columns()) {
@@ -359,6 +359,9 @@ export class TableColumnLayout<T> {
    * un panneau, un tiroir). C'est la largeur de la table qui compte, pas seulement celle de la fenêtre.
    */
   private readonly narrowHost = computed(() => this.isMobileView() || (this.hostWidth() > 0 && this.hostWidth() <= 600));
+
+  /** Les lignes sont montrées en cartes : `[mobileLayout]="'cards'"` et table à l'étroit. */
+  readonly cardsActive = computed(() => this.table.mobileLayout() === 'cards' && this.narrowHost());
 
   /** La colonne de sélection suit les colonnes épinglées à gauche, sinon elles glisseraient dessous. */
   readonly hasLeftPinnedColumns = computed(() => this.visibleColumns().some((column) => this.pinnedSide(column) === 'left'));

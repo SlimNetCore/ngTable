@@ -1668,6 +1668,113 @@
   min-width: 0;
 }
 
+/* Vue en cartes ([mobileLayout]="'cards'", table à l'étroit). Le balisage reste celui de la table, avec ses rôles
+   explicites (row, cell) : seul l'affichage change. Chaque cellule porte le titre de sa colonne dans `data-label`. */
+.ng-table.ngt-cards {
+  display: block;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+.ng-table.ngt-cards > colgroup,
+.ng-table.ngt-cards > thead {
+  display: none;
+}
+
+.ng-table.ngt-cards > tbody,
+.ng-table.ngt-cards > tfoot,
+.ng-table.ngt-cards > tbody > tr,
+.ng-table.ngt-cards > tfoot > tr {
+  display: block;
+}
+
+.ng-table.ngt-cards > tbody > tr > td,
+.ng-table.ngt-cards > tfoot > tr > td {
+  display: block;
+  position: static !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: auto;
+  border: 0;
+}
+
+.ng-table.ngt-cards > tbody > tr.data-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 8px;
+  overflow: hidden;
+  border: 1px solid var(--ngt-border, var(--app-border, rgba(20, 33, 43, 0.09)));
+  border-radius: var(--ngt-radius-card, 10px);
+}
+
+.ng-table.ngt-cards > tbody > tr.data-row > td {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  text-align: end;
+}
+
+/* Cellules techniques (sélection, poignée, détail) : en tête de carte, sur la ligne du titre. */
+.ng-table.ngt-cards > tbody > tr.data-row > td:not([data-label]) {
+  flex: 0 0 auto;
+  align-self: center;
+  padding-inline-end: 0;
+  background: transparent !important; /* une cellule vide (ligne épinglée) ne laisse pas de pavé opaque */
+}
+
+.ng-table.ngt-cards > tbody > tr.data-row > td[data-label]::before {
+  flex: 0 0 auto;
+  max-width: 45%;
+  color: var(--ngt-text-muted, var(--app-muted, #4f6573));
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: start;
+  content: attr(data-label);
+}
+
+/* Première colonne : le titre de la carte, sans libellé. */
+.ng-table.ngt-cards > tbody > tr.data-row > td[data-label]:not(td[data-label] ~ td[data-label]) {
+  flex: 1 1 0;
+  justify-content: flex-start;
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: start;
+}
+
+.ng-table.ngt-cards > tbody > tr.data-row > td[data-label]:not(td[data-label] ~ td[data-label])::before {
+  content: none;
+}
+
+.ng-table.ngt-cards > tbody > tr.data-row > td .cell-content {
+  min-width: 0;
+  justify-content: flex-end;
+}
+
+.ng-table.ngt-cards > tbody > tr.data-row > td .cell-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.ng-table.ngt-cards > tbody > tr.detail-row-container:not(.detail-row-collapsed) {
+  margin: -4px 8px 8px;
+}
+
+.ng-table.ngt-cards > tfoot > tr {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 8px 12px;
+}
+
+.ng-table.ngt-cards > tfoot > tr > td:empty {
+  display: none;
+}
+
 /* Détail de ligne en panneau : ancré à droite de la table, qui garde le reste de la largeur. */
 .ngt-detail-panel {
   display: flex;

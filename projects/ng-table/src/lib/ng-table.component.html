@@ -490,6 +490,7 @@
            [style.--ngt-header-h]="viewport.pinHeaderOffset() + 'px'"
            [style.--ngt-footer-h]="viewport.pinFooterOffset() + 'px'"
            [class.ngt-density-compact]="density() === 'compact'"
+           [class.ngt-cards]="columnLayout.cardsActive()"
            [class.ngt-range-enabled]="rangeSelection()"
            (mousedown)="range.onRangeMouseDown($event)"
            (paste)="range.onRangePaste($event)"
@@ -857,6 +858,7 @@
                 @let column = c.column;
                 <td [attr.aria-colindex]="columnLayout.ariaColIndex(column.id)" [attr.data-ngt-flash]="render.cellView(row, column).flash || null"
                     [attr.aria-hidden]="c.spacer ? 'true' : null"
+                    [attr.data-label]="columnLayout.cardsActive() ? column.header : null"
                     [attr.aria-selected]="range.cellRangeSelected(row, column)"
                     [attr.data-ngt-col]="keyboard.cellsTagged() ? column.id : null"
                     [attr.data-ngt-editable]="cellEditing.hasEditableColumns() && cellEditing.isEditable(row, column) ? '' : null"
