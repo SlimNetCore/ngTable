@@ -264,6 +264,12 @@ export class NgTableComponent<T = any> implements OnDestroy {
    */
   readonly detailPanelLoading = input(false);
   /**
+   * Panneau de détail ouvert : il suit la ligne où le clavier arrive. Flèche haut ou bas dans la grille change de
+   * ligne, et le panneau montre aussitôt son détail, sans autre touche. À `false`, le panneau ne change que par ses
+   * boutons ou par Entrée sur une ligne (utile si chaque détail coûte une requête).
+   */
+  readonly detailPanelFollowFocus = input(true);
+  /**
    * Bouton natif déplier / replier : dès qu'un `detailRowTemplate` est fourni, une colonne étroite en tête de table porte un
    * chevron par ligne (clavier, `aria-expanded`). `false` le retire, pour garder votre propre bouton ou le seul clic sur la ligne.
    * En mode contrôlé (`detailRowWhen` / `expandedRowKeys`), le bouton émet `(detailToggle)` : à vous de mettre l'état à jour.

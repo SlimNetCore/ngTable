@@ -10,7 +10,7 @@ import type {TableViewport} from './table-viewport';
 /** Ce que `TableDetail` lit de la table et des autres classes de `lib/table/`. */
 export type TableDetailHost<T> = Pick<
   NgTableComponent<T>,
-  'announce' | 'detailPanelChange' | 'detailPanelLoading' | 'detailPanelMaximized' | 'detailPanelStorageKey' | 'detailPanelWidth' |
+  'announce' | 'detailPanelChange' | 'detailPanelFollowFocus' | 'detailPanelLoading' | 'detailPanelMaximized' | 'detailPanelStorageKey' | 'detailPanelWidth' |
   'detailRowAccordion' |
   'detailRowCanExpand' | 'detailRowMode' | 'detailRowTemplate' | 'detailRowWhen' | 'detailToggle' | 'effectiveLabels' | 'expandedRowKeys' |
   'injector' | 'pageIndex' | 'pageSize' | 'tableElement'
@@ -190,7 +190,7 @@ export class TableDetail<T> {
    * affichée au moment de la demande : tant qu'elle n'a pas changé, les lignes de la nouvelle page ne sont pas là
    * (en mode distant, le serveur n'a pas encore répondu).
    */
-  private readonly pendingPage = signal<{edge: 'first' | 'last'; rows: readonly T[]} | null>(null);
+  private readonly pendingPage = signal<{edge: 'first' | 'last'; rows: readonly T[]; focusColumn: number | null} | null>(null);
 
   /** Le panneau attend quelque chose : les lignes d'une autre page, ou le détail de la ligne (`[detailPanelLoading]`). */
   readonly panelBusy = computed(() => this.pendingPage() !== null || this.table.detailPanelLoading());
@@ -232,9 +232,49 @@ export class TableDetail<T> {
       this.revealPanelRow();
       return;
     }
+    this.requestPage(step, null);
+  }
+
+  /**
+   * Le clavier est au bout de la page, dans la grille, et pousse encore (Flèche bas sur la dernière ligne, Flèche
+   * haut sur la première) : panneau ouvert et suivi du clavier actif, on passe à la page voisine. Le focus arrivera
+   * sur sa première ou sa dernière ligne, dans la colonne `column`, et le changement de page sera annoncé.
+   * Renvoie `false` quand il n'y a rien à faire (panneau fermé, suivi coupé, pas d'autre page).
+   */
+  turnPageFromKeyboard(step: 1 | -1, column: number): boolean {
+    if (this.panelRow() === null || !this.table.detailPanelFollowFocus() || this.pendingPage() !== null || !this.hasPage(step)) {
+      return false;
+    }
+    this.requestPage(step, column);
+    return true;
+  }
+
+  /** Demande la page voisine ; `focusColumn` : colonne où remettre le focus à l'arrivée, `null` pour ne pas y toucher. */
+  private requestPage(step: 1 | -1, focusColumn: number | null): void {
     const pageIndex = this.table.pageIndex();
-    this.pendingPage.set({edge: step === 1 ? 'first' : 'last', rows: this.table.paging.displayedRows()});
+    this.pendingPage.set({edge: step === 1 ? 'first' : 'last', rows: this.table.paging.displayedRows(), focusColumn});
     this.table.paging.onPage({pageIndex: pageIndex + step, previousPageIndex: pageIndex, pageSize: this.table.pageSize(), length: this.panelTotal()});
+  }
+
+  /** Annonce la page où l'on vient d'arriver : « Page 2 sur 5 ». Sans elle, un lecteur d'écran ne dit que la cellule. */
+  private announcePage(): void {
+    const size = this.table.pageSize();
+    const pages = size > 0 ? Math.max(1, Math.ceil(this.panelTotal() / size)) : 1;
+    this.table.announce([
+      this.table.effectiveLabels().announcePageChanged.replace('{page}', `${this.table.pageIndex() + 1}`).replace('{total}', `${pages}`),
+    ]);
+  }
+
+  /** Après le rendu, pose le focus dans la grille sur la ligne que montre le panneau, dans la colonne donnée. */
+  private focusPanelRowCell(column: number): void {
+    afterNextRender(
+      () => {
+        const row = this.table.tableElement()?.nativeElement.querySelector('tr.data-row.row-expanded') as HTMLTableRowElement | null | undefined;
+        const cell = row?.cells[Math.min(column, row.cells.length - 1)];
+        cell?.focus();
+      },
+      {injector: this.table.injector},
+    );
   }
 
   /** Amène dans la zone visible de la grille la ligne que montre le panneau. */
@@ -330,9 +370,13 @@ export class TableDetail<T> {
       untracked(() => {
         this.pendingPage.set(null);
         const target = pending.edge === 'first' ? candidates[0] : candidates.at(-1);
+        this.announcePage();
         if (target !== undefined) {
           this.setPanelRow(target, true);
           this.revealPanelRow();
+          if (pending.focusColumn !== null) {
+            this.focusPanelRowCell(pending.focusColumn);
+          }
         }
       });
     });
@@ -375,6 +419,21 @@ export class TableDetail<T> {
       shown = row;
       untracked(() => this.table.detailPanelChange.emit({row, index, total: this.panelTotal()}));
     });
+  }
+
+  /**
+   * Le clavier vient d'arriver sur une autre ligne de la grille : le panneau, s'il est ouvert, montre cette ligne.
+   * Sans effet quand le panneau est fermé (il ne s'ouvre pas tout seul), quand `[detailPanelFollowFocus]` est à
+   * `false`, ou sur une ligne qui n'a pas de détail.
+   */
+  followKeyboardRow(row: T): void {
+    const current = this.panelRow();
+    if (current === null || current === row || !this.table.detailPanelFollowFocus() || this.pendingPage() !== null) {
+      return;
+    }
+    if (this.panelCandidates().includes(row)) {
+      this.setPanelRow(row, true);
+    }
   }
 
   /** Ferme le panneau : replie le détail de la ligne qu'il montre. */

@@ -35,6 +35,7 @@ const ROWS: Row[] = [
       [detailPanelLoading]="loading()"
       [(detailPanelWidth)]="width"
       [detailPanelStorageKey]="storageKey()"
+      [detailPanelFollowFocus]="follow()"
       [(detailPanelMaximized)]="maximized"
       (detailToggle)="toggles.push($event)"
       (detailPanelChange)="changes.push($event)"
@@ -57,6 +58,7 @@ class Host {
   readonly loading = signal(false);
   readonly width = signal<number | null>(null);
   readonly storageKey = signal<string | null>(null);
+  readonly follow = signal(true);
   readonly maximized = signal(false);
   readonly toggles: NgTableDetailToggleEvent<Row>[] = [];
   readonly changes: NgTableDetailPanelEvent<Row>[] = [];
@@ -226,6 +228,118 @@ describe('NgTableComponent : détail en panneau latéral', () => {
     handle.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'}));
     await stable();
     expect(host.width()).toBe(240);
+  });
+
+  describe('au clavier', () => {
+    const cellOf = (rowIndex: number) => el().querySelectorAll<HTMLElement>('tr.data-row')[rowIndex].querySelector<HTMLElement>('td.cdk-column-nom')!;
+    const press = async (rowIndex: number, key: string) => {
+      const cell = cellOf(rowIndex);
+      cell.focus();
+      cell.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true}));
+      await stable();
+    };
+
+    beforeEach(async () => {
+      host.canExpand = () => true;
+      await stable();
+    });
+
+    it('panneau ouvert : Flèche bas et Flèche haut changent de ligne, et le panneau suit', async () => {
+      host.table().toggleDetail(ROWS[0]);
+      await stable();
+      await press(0, 'ArrowDown');
+      expect(content()).toBe('Détail de Bob');
+      expect(position()).toBe('Ligne 2 / 3');
+      expect(document.activeElement).toBe(cellOf(1));
+
+      await press(1, 'ArrowDown');
+      expect(content()).toBe('Détail de Chloé');
+      await press(2, 'ArrowUp');
+      expect(content()).toBe('Détail de Bob');
+    });
+
+    it('panneau fermé : les flèches déplacent le focus sans ouvrir le panneau', async () => {
+      await press(0, 'ArrowDown');
+      expect(panel()).toBeNull();
+      expect(document.activeElement).toBe(cellOf(1));
+    });
+
+    it('une flèche de côté reste sur la ligne : le panneau ne change pas', async () => {
+      host.table().toggleDetail(ROWS[0]);
+      await stable();
+      const before = host.changes.length;
+      await press(0, 'ArrowRight');
+      expect(content()).toBe('Détail de Alice');
+      expect(host.changes.length).toBe(before);
+    });
+
+    describe('au bout de la page', () => {
+      const live = () => el().querySelector('.ngt-live-region')!.textContent!.trim();
+
+      beforeEach(async () => {
+        host.rows.set(ROWS);
+        host.paginator.set(true); // 2 lignes par page, 5 lignes : 3 pages
+        await stable();
+      });
+
+      it('Flèche bas sur la dernière ligne passe à la page suivante : focus sur sa première ligne, page annoncée', async () => {
+        host.table().toggleDetail(ROWS[1]);
+        await stable();
+        await press(1, 'ArrowDown');
+        await stable();
+        expect(host.pageIndex()).toBe(1);
+        expect(content()).toBe('Détail de Chloé');
+        expect(position()).toBe('Ligne 3 / 5');
+        expect(document.activeElement).toBe(cellOf(0));
+        expect(live()).toContain('Page 2 sur 3');
+      });
+
+      it('Flèche haut sur la première ligne revient à la page précédente, sur sa dernière ligne', async () => {
+        host.pageIndex.set(1);
+        await stable();
+        host.table().toggleDetail(ROWS[2]);
+        await stable();
+        await press(0, 'ArrowUp');
+        await stable();
+        expect(host.pageIndex()).toBe(0);
+        expect(content()).toBe('Détail de Bob');
+        expect(document.activeElement).toBe(cellOf(1));
+        expect(live()).toContain('Page 1 sur 3');
+      });
+
+      it('dernière page : Flèche bas sur la dernière ligne ne fait rien', async () => {
+        host.pageIndex.set(2);
+        await stable();
+        host.table().toggleDetail(ROWS[4]);
+        await stable();
+        await press(0, 'ArrowDown');
+        expect(host.pageIndex()).toBe(2);
+        expect(content()).toBe('Détail de Emma');
+      });
+
+      it('panneau fermé, ou suivi coupé : la flèche reste dans la page', async () => {
+        await press(1, 'ArrowDown');
+        expect(host.pageIndex()).toBe(0);
+
+        host.follow.set(false);
+        host.table().toggleDetail(ROWS[1]);
+        await stable();
+        await press(1, 'ArrowDown');
+        expect(host.pageIndex()).toBe(0);
+        expect(content()).toBe('Détail de Bob');
+      });
+    });
+
+    it('une ligne sans détail est traversée : le panneau garde la précédente', async () => {
+      host.canExpand = (row) => row.id !== '2';
+      await stable();
+      host.table().toggleDetail(ROWS[0]);
+      await stable();
+      await press(0, 'ArrowDown');
+      expect(content()).toBe('Détail de Alice');
+      await press(1, 'ArrowDown');
+      expect(content()).toBe('Détail de Chloé');
+    });
   });
 
   it('sans [detailPanelStorageKey], la largeur n’est ni lue ni écrite dans le stockage local', async () => {

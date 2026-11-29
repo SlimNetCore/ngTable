@@ -435,3 +435,47 @@ test('texte tronqué : la bulle s’ouvre quand l’en-tête reçoit le focus au
   await expect(bubble).toHaveCount(0);
   await expect(button).toBeFocused();
 });
+
+test('panneau de détail : Flèche bas et Flèche haut changent de ligne, le panneau suit et dit la position (2.1.1, 4.1.3)', async ({page}) => {
+  await open(page, 'nouveautes');
+  const table = page.locator('ng-table').first();
+  const reference = (index: number) => table.locator('tr.data-row').nth(index).locator('td.cdk-column-reference');
+  const panel = table.locator('.ngt-detail-panel');
+  await table.locator('.ngt-detail-toggle').first().click();
+  await expect(panel.locator('.titre')).toHaveText('CMD-000001');
+  await reference(0).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(reference(1)).toBeFocused();
+  await expect(panel.locator('.titre')).toHaveText('CMD-000002');
+  // La position est dans une région polie : un lecteur d'écran l'annonce à chaque changement de ligne.
+  await expect(panel.locator('.ngt-detail-panel__position')).toHaveAttribute('aria-live', 'polite');
+  await expect(panel.locator('.ngt-detail-panel__position')).toHaveText('Ligne 2 / 45');
+  await page.keyboard.press('ArrowUp');
+  await expect(panel.locator('.titre')).toHaveText('CMD-000001');
+  // Échap, depuis le panneau, le ferme.
+  await panel.locator('.ngt-detail-panel__button--close').focus();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+});
+
+test('panneau de détail : au bout de la page, Flèche bas passe à la page suivante, y pose le focus et l’annonce (2.1.1, 4.1.3)', async ({page}) => {
+  await open(page, 'nouveautes');
+  const table = page.locator('ng-table').first();
+  const reference = (index: number) => table.locator('tr.data-row').nth(index).locator('td.cdk-column-reference');
+  const panel = table.locator('.ngt-detail-panel');
+  await table.locator('.ngt-detail-toggle').first().click();
+  await reference(0).focus();
+  for (let step = 0; step < 9; step++) {
+    await page.keyboard.press('ArrowDown');
+  }
+  await expect(panel.locator('.titre')).toHaveText('CMD-000010');
+  await page.keyboard.press('ArrowDown'); // dernière ligne de la page : on change de page
+  await expect(panel.locator('.titre')).toHaveText('CMD-000011');
+  await expect(reference(0)).toBeFocused();
+  await expect(reference(0)).toHaveText('CMD-000011');
+  await expect(table.locator('.ngt-live-region')).toContainText('Page 2 sur 5');
+  await page.keyboard.press('ArrowUp'); // première ligne : retour à la page précédente, sur sa dernière ligne
+  await expect(panel.locator('.titre')).toHaveText('CMD-000010');
+  await expect(reference(9)).toBeFocused();
+  await expect(table.locator('.ngt-live-region')).toContainText('Page 1 sur 5');
+});

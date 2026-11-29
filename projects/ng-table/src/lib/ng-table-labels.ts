@@ -253,6 +253,8 @@ export interface NgTableLabels {
   announceViewSaved: string;
   announceViewDeleted: string;
   announceAllCollapsed: string;
+  /** Annonce après un changement de page fait au clavier depuis la grille ; `{page}` et `{total}`. */
+  announcePageChanged: string;
   announceAllExpanded: string;
   /** Textes de `<ng-table-pivot>` (son entrée `[labels]` reste prioritaire). */
   pivotFields: string;
@@ -456,6 +458,7 @@ export const NG_TABLE_DEFAULT_LABELS: NgTableLabels = {
   announceViewSaved: 'Vue « {name} » enregistrée',
   announceViewDeleted: 'Vue « {name} » supprimée',
   announceAllCollapsed: 'Tout est replié',
+  announcePageChanged: 'Page {page} sur {total}',
   announceAllExpanded: 'Tout est déplié',
   pivotFields: 'Champs',
   pivotRows: 'Lignes',
@@ -665,6 +668,7 @@ export const NG_TABLE_LABELS_EN: NgTableLabels = {
   announceViewSaved: 'View "{name}" saved',
   announceViewDeleted: 'View "{name}" deleted',
   announceAllCollapsed: 'All collapsed',
+  announcePageChanged: 'Page {page} of {total}',
   announceAllExpanded: 'All expanded',
   pivotFields: 'Fields',
   pivotRows: 'Rows',

@@ -18,6 +18,7 @@ import type {TableCellEditing} from './table-cell-editing';
 import type {TableColumnLayout} from './table-column-layout';
 import type {TableContextMenu} from './table-context-menu';
 import type {TableData} from './table-data';
+import type {TableDetail} from './table-detail';
 import type {TableGrouping} from './table-grouping';
 import type {TableRangeSelection} from './table-range-selection';
 import type {TableRender} from './table-render';
@@ -35,6 +36,7 @@ export type TableKeyboardHost<T> = Pick<
   readonly cellEditing: Pick<TableCellEditing<T>, 'columnOfCell' | 'hasEditableColumns' | 'redo' | 'startEdit' | 'undo'>;
   readonly columnLayout: Pick<TableColumnLayout<T>, 'displayedColumnIds' | 'visibleColumns'>;
   readonly data: Pick<TableData<T>, 'rowKey'>;
+  readonly detail: Pick<TableDetail<T>, 'followKeyboardRow' | 'turnPageFromKeyboard'>;
   readonly grouping: Pick<TableGrouping<T>, 'groupsCollapsible' | 'rowsExpandable' | 'stickyGroupExtras' | 'toggleGroup'>;
   readonly range: Pick<TableRangeSelection<T>, 'moveRangeWithKeyboard'>;
   readonly render: Pick<TableRender<T>, 'onRowClick' | 'tableRows'>;
@@ -213,11 +215,24 @@ export class TableKeyboard<T> {
       event.preventDefault();
       this.focusGridCell(table, next, cell);
       this.table.range.moveRangeWithKeyboard(cell, gridCellAt(table, next), event.shiftKey);
+      // Changement de ligne : le panneau de détail, s'il est ouvert, suit la ligne où l'on arrive.
+      const reached = next.row === position.row ? undefined : this.gridItemAt(next.row);
+      if (reached !== undefined && !(reached instanceof NgTableGroupRow)) {
+        this.table.detail.followKeyboardRow(reached);
+      }
       return;
     }
 
     // Le reste ne concerne que les lignes de données.
     if (item === undefined || item instanceof NgTableGroupRow) {
+      return;
+    }
+    // Bout de la page (la flèche n'a plus de ligne où aller) : panneau de détail ouvert, on passe à la page voisine.
+    const vertical = event.key === 'ArrowDown' || event.key === 'ArrowUp';
+    if (vertical && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+      if (this.table.detail.turnPageFromKeyboard(event.key === 'ArrowDown' ? 1 : -1, position.col)) {
+        event.preventDefault();
+      }
       return;
     }
     const row = item;
