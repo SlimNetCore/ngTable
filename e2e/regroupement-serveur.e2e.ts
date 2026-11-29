@@ -187,3 +187,43 @@ test('défilement continu : la hauteur à faire défiler suit les groupes repli�
   await expect(groups(page).nth(1)).toHaveAttribute('aria-expanded', 'false');
   await expect.poll(scrollHeight).toBe(grouped - childCount * rowHeight);
 });
+
+test('défilement continu, petit groupe : déplier le détail de toutes ses lignes ne fait rien disparaître', async ({page}) => {
+  await open(page);
+  await page.getByRole('radio', {name: /Défilement continu/}).click();
+  await page.getByRole('switch', {name: /Regroupement/}).click();
+  await page.locator('ng-table .list-actions button', {hasText: 'Grouper'}).click();
+  await page.getByRole('menuitemcheckbox', {name: /^Statut/}).click(); // reste le client seul
+  await page.keyboard.press('Escape');
+  await page.locator('ng-table .global-search__input').fill('bernard 000020');
+  const rows = page.locator('ng-table .table-wrap > table > tbody > tr.data-row');
+  await expect(rows).toHaveCount(2);
+  await expect(groups(page)).toHaveCount(1);
+  const wrap = page.locator('ng-table .table-wrap').first();
+  const rowHeight = await rows.first().evaluate((row) => row.getBoundingClientRect().height);
+
+  // Les deux lignes dépliées : la majorité des lignes rendues porte alors un détail. La hauteur d'une ligne
+  // ordinaire doit rester l'estimation, sinon toute la liste se décale et les lignes sortent de la zone rendue.
+  let details = 0;
+  for (let index = 0; index < 2; index++) {
+    const toggle = rows.nth(index).locator('button.ngt-detail-toggle');
+    await toggle.scrollIntoViewIfNeeded();
+    await toggle.click();
+    const detail = page.locator('ng-table tr.detail-row-container:not(.detail-row-collapsed)').nth(index);
+    await expect(detail.locator('app-commande-fiche')).toBeVisible();
+    details += await detail.evaluate((row) => row.getBoundingClientRect().height);
+  }
+  await expect(rows).toHaveCount(2);
+  await expect(groups(page)).toHaveCount(1);
+  await expect(page.locator('ng-table tr.loading-row')).toHaveCount(0);
+  // Un en-tête de groupe, deux lignes, leurs deux fiches : rien de plus, rien de moins.
+  const head = await page.locator('ng-table thead').first().evaluate((element) => element.getBoundingClientRect().height);
+  await expect.poll(() => wrap.evaluate((element) => element.scrollHeight)).toBeLessThanOrEqual(head + 3 * rowHeight + details + 4);
+  expect(await wrap.evaluate((element) => element.scrollHeight)).toBeGreaterThanOrEqual(head + 3 * rowHeight + details - 4);
+  // Du haut en bas de la liste, les lignes restent là.
+  await wrap.evaluate((element) => (element.scrollTop = 0));
+  await expect(rows.first()).toBeVisible();
+  await wrap.evaluate((element) => (element.scrollTop = element.scrollHeight));
+  await expect(rows).toHaveCount(2);
+  await expect(page.locator('ng-table tr.detail-row-container:not(.detail-row-collapsed) app-commande-fiche').last()).toBeVisible();
+});

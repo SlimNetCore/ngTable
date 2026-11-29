@@ -162,6 +162,10 @@ export class TableViewport<T> {
 
   private measureRowHeights(wrap: HTMLElement, range: VirtualRange | null): number {
     const measured: number[] = [];
+    // Hauteur de la ligne seule, sans la ligne détail qui la suit : c'est elle qui sert d'estimation pour les lignes
+    // pas encore vues. Compter le détail avec ferait de « ligne + détail » la hauteur la plus fréquente dès que la
+    // majorité des lignes rendues sont dépliées (quatre lignes dont trois dépliées), et toute la liste se décalerait.
+    const own: number[] = [];
     let current = -1;
     // Les lignes de la grille seulement : un gabarit de détail peut contenir sa propre table, dont les lignes
     // seraient sinon comptées comme des lignes détail de plus.
@@ -172,12 +176,13 @@ export class TableViewport<T> {
       const height = row.getBoundingClientRect().height;
       if (row.classList.contains('data-row') || row.classList.contains('group-row') || row.classList.contains('loading-row')) {
         measured.push(height);
+        own.push(height);
         current = measured.length - 1;
       } else if (current >= 0) {
         measured[current] += height; // ligne détail, actions mobiles : avec la ligne qui précède
       }
     }
-    const usual = mostCommonHeight(measured);
+    const usual = mostCommonHeight(own);
     const heights = this.rowHeights();
     // Les mesures ne valent que si la tranche rendue est bien celle attendue, et l'estimation à jour.
     if (heights && range && measured.length === range.end - range.start && Math.abs(usual - heights.defaultHeight) <= 0.5) {
