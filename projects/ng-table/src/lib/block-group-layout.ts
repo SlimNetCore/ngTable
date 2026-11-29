@@ -7,7 +7,7 @@
  * les deux, à partir des résumés de groupes du serveur (qui donnent le nombre de lignes de chaque groupe).
  */
 import type {NgTableColumn} from './ng-table.models';
-import {GROUP_PATH_SEPARATOR, NgTableGroupRow, RemoteGroupSummaryLike, RowGroup} from './row-grouping';
+import {GROUP_PATH_SEPARATOR, NgTableGroupRow, openGroupHeaders, RemoteGroupSummaryLike, RowGroup} from './row-grouping';
 
 /** Ce qui est affiché à une position : un en-tête de groupe, ou la ligne du serveur de rang `serverIndex`. */
 export type BlockGroupItem<T> = {kind: 'group'; header: NgTableGroupRow<T>} | {kind: 'row'; serverIndex: number};
@@ -23,12 +23,20 @@ export interface BlockGroupLayout<T> {
   serverRange(start: number, end: number): {start: number; end: number} | null;
   /** Position affichée de la ligne du serveur de rang `serverIndex`. */
   displayIndexOf(serverIndex: number): number;
+  /**
+   * En-têtes « ouverts » juste avant la position `start` : celui du groupe qui contient cet élément et ceux de ses
+   * groupes parents, du niveau le plus haut au plus profond, quand ils sont avant `start`. Ce sont eux qu'on garde
+   * collés en haut de la zone quand leur ligne est sortie de la tranche rendue.
+   */
+  openHeaders(start: number): NgTableGroupRow<T>[];
 }
 
 /** Un en-tête de groupe, suivi de ses lignes s'il est déplié et au dernier niveau. */
 interface Segment<T> {
   /** Position affichée de l'en-tête. */
-  readonly start: number;
+  readonly index: number;
+  /** Niveau du groupe (0 : premier niveau). */
+  readonly depth: number;
   readonly header: NgTableGroupRow<T>;
   /** Rang, côté serveur, de la première ligne qui suit l'en-tête. */
   readonly serverStart: number;
@@ -56,7 +64,7 @@ export function buildBlockGroupLayout<T>(
       const group: RowGroup<T> = {key, rawKey: summary.key, depth, column: columns[depth], value: summary.key, rows: []};
       const nested = !collapsed && !!summary.children?.length;
       const rows = collapsed || nested ? 0 : Math.max(0, summary.count ?? 0);
-      segments.push({start: display, header: new NgTableGroupRow(group, collapsed), serverStart: server, rows});
+      segments.push({index: display, depth, header: new NgTableGroupRow(group, collapsed), serverStart: server, rows});
       display += 1 + rows;
       server += rows;
       if (nested) {
@@ -82,7 +90,7 @@ export function buildBlockGroupLayout<T>(
     }
     return low;
   };
-  const byDisplay = (segment: Segment<T>) => segment.start;
+  const byDisplay = (segment: Segment<T>) => segment.index;
 
   return {
     count,
@@ -92,7 +100,7 @@ export function buildBlockGroupLayout<T>(
         return null;
       }
       const segment = segments[segmentAt(index, byDisplay)];
-      const offset = index - segment.start;
+      const offset = index - segment.index;
       return offset === 0 ? {kind: 'group', header: segment.header} : {kind: 'row', serverIndex: segment.serverStart + offset - 1};
     },
     serverRange(start, end) {
@@ -108,7 +116,7 @@ export function buildBlockGroupLayout<T>(
           return rowCount;
         }
         const segment = segments[segmentAt(position, byDisplay)];
-        const offset = position - segment.start;
+        const offset = position - segment.index;
         return offset === 0 ? segment.serverStart : segment.serverStart + offset - 1;
       };
       const range = {start: firstServerFrom(from), end: firstServerFrom(to)};
@@ -124,7 +132,10 @@ export function buildBlockGroupLayout<T>(
         index--;
       }
       const segment = segments[index];
-      return segment.start + 1 + Math.max(0, serverIndex - segment.serverStart);
+      return segment.index + 1 + Math.max(0, serverIndex - segment.serverStart);
+    },
+    openHeaders(start) {
+      return openGroupHeaders(segments, start).map((position) => segments[segmentAt(position, byDisplay)].header);
     },
   };
 }

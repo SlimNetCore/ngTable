@@ -133,6 +133,7 @@ type CellTemplate = NgTableColumn<Commande>['cellTemplate'];
         <mat-slide-toggle [checked]="english()" (change)="english.set($event.checked)">Textes en anglais</mat-slide-toggle>
         <mat-slide-toggle [checked]="grouping()" (change)="setGrouping($event.checked)">Regroupement (côté serveur)</mat-slide-toggle>
         @if (grouping()) {
+          <mat-slide-toggle [checked]="stickyGroups()" (change)="stickyGroups.set($event.checked)">En-têtes de groupe collants</mat-slide-toggle>
           <span>
             <span class="setting-label">Niveaux de regroupement</span>
             <mat-button-toggle-group [value]="groupDepth()" (change)="setGroupDepth($event.value)" aria-label="Niveaux de regroupement">
@@ -160,6 +161,7 @@ type CellTemplate = NgTableColumn<Commande>['cellTemplate'];
           [groupingEnabled]="grouping()"
           [(groupBy)]="groupBy"
           [(groupLevels)]="groupLevels"
+          [stickyGroupHeaders]="stickyGroups()"
           [groupSummaries]="groupSummaries()"
           [showActiveFiltersBar]="true"
           [paginator]="!continuous()"
@@ -292,6 +294,8 @@ export class ExpertDemoComponent {
   protected readonly labelsEn = NG_TABLE_LABELS_EN;
   protected readonly grouping = signal(false);
   protected readonly groupBy = signal<string | null>(null);
+  /** `[stickyGroupHeaders]` : l'en-tête du groupe en cours reste en vue pendant le défilement. */
+  protected readonly stickyGroups = signal(true);
   /** Niveaux après le premier : envoyés au serveur dans `groupLevels`. */
   protected readonly groupLevels = signal<string[]>([]);
   /** Nombre de niveaux en place (le panneau de regroupement de la table peut aussi les changer). */
@@ -401,7 +405,8 @@ export class ExpertDemoComponent {
     this.blocksRequested.set(0);
     if (!continuous) {
       this.pageIndex.set(0);
-      void this.load({...this.lastQuery, page: {index: 0, size: this.pageSize()}});
+      // On revient du défilement continu : la dernière demande de bloc n'attendait peut-être pas de résumés.
+      void this.load({...this.lastQuery, ...(this.lastQuery.groupBy ? {groupSummariesNeeded: true} : {}), page: {index: 0, size: this.pageSize()}});
     }
   }
 
@@ -433,6 +438,10 @@ export class ExpertDemoComponent {
   }
 
   protected async load(query: NgTableRemoteQuery): Promise<void> {
+    // Rechargement de notre fait (autre serveur, retour aux pages) sans résumés en main : il les faut.
+    if (query.groupBy && !this.groupSummaries()) {
+      query = {...query, groupSummariesNeeded: true};
+    }
     this.log('remoteQueryChange', query);
     this.lastQuery = query;
     const id = ++this.requestId;
@@ -454,7 +463,11 @@ export class ExpertDemoComponent {
     const received = performance.now();
     this.rows.set(page.rows);
     this.total.set(page.total);
-    this.groupSummaries.set(page.groupSummaries);
+    // Changement de page ou repli d'un groupe : la table dit que les résumés en main restent valables
+    // (`groupSummariesNeeded: false`), le serveur ne les a pas recalculés. On les garde.
+    if (query.groupSummariesNeeded !== false || !query.groupBy) {
+      this.groupSummaries.set(page.groupSummaries);
+    }
     this.loading.set(false);
     afterNextRender(() => this.lastRenderMs.set(Math.round(performance.now() - received)), {injector: this.injector});
     this.lastServerMs.set(Math.round(page.serverMs));

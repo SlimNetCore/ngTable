@@ -12,6 +12,7 @@ import {
   openGroupHeaders,
   remoteExpandedRowCount,
   remoteGroupedPage,
+  remoteSubgroupsMissing,
   remoteSummariesByPath,
   withGroupHeaders,
 } from './row-grouping';
@@ -184,8 +185,10 @@ describe('openGroupHeaders', () => {
   it('un en-tête situé à la position même n’est pas « avant » : il sera rendu dans la tranche', () => {
     expect(openGroupHeaders(headers, 0)).toEqual([]);
     expect(openGroupHeaders(headers, 1)).toEqual([0]);
-    expect(openGroupHeaders(headers, 5)).toEqual([0, 1]);
-    expect(openGroupHeaders(headers, 10)).toEqual([0, 5]);
+    // À la position d'un en-tête, seuls ses parents restent collés : pas l'en-tête du groupe voisin, qui se
+    // superposerait à lui.
+    expect(openGroupHeaders(headers, 5)).toEqual([0]);
+    expect(openGroupHeaders(headers, 10)).toEqual([]);
     expect(openGroupHeaders(headers, 11)).toEqual([10]);
   });
 
@@ -237,6 +240,14 @@ describe('openGroupHeaders', () => {
       expect(render(page2)).toEqual(['▾A', '  ▸2', '▾B', '  ▾1', 6, 7, 8]);
     });
 
+    it('sous-groupes manquants : seulement sous un groupe déplié que le serveur n’a pas détaillé', () => {
+      expect(remoteSubgroupsMissing(tree, new Set(), 2)).toBe(false);
+      expect(remoteSubgroupsMissing([{key: 'A', count: 5}, tree[1]], new Set(['A']), 2)).toBe(false); // replié : rien à montrer
+      expect(remoteSubgroupsMissing([{key: 'A', count: 5}, tree[1]], new Set(), 2)).toBe(true); // déplié sans ses sous-groupes
+      expect(remoteSubgroupsMissing([{key: 'A', count: 5}], new Set(), 1)).toBe(false); // un seul niveau : jamais
+      expect(remoteSubgroupsMissing([{key: 'A', count: 0}], new Set(), 2)).toBe(false); // groupe vide
+    });
+
     it('compte les lignes paginées et retrouve un résumé par son chemin', () => {
       expect(remoteExpandedRowCount(tree, new Set())).toBe(9);
       expect(remoteExpandedRowCount(tree, new Set([path('A', '1')]))).toBe(6);
@@ -247,5 +258,31 @@ describe('openGroupHeaders', () => {
       expect([...byPath.keys()]).toEqual(['A', path('A', '1'), path('A', '2'), 'B', path('B', '1')]);
       expect(byPath.get(path('A', '2'))?.count).toBe(2);
     });
+  });
+
+  it('[perf] mode paginé, 60 000 groupes du serveur : une page se compose sans parcourir toutes les lignes', () => {
+    const levels = [statut, montant(undefined), {id: 'id', header: 'Id', valueAccessor: (r: Row) => r.id} as NgTableColumn<Row>];
+    const summaries = Array.from({length: 20}, (_, a) => ({
+      key: `s${a}`,
+      count: 30 * 100 * 17,
+      children: Array.from({length: 30}, (_, b) => ({
+        key: `${b}`,
+        count: 100 * 17,
+        children: Array.from({length: 100}, (_, c) => ({key: `${c}`, count: 17})),
+      })),
+    }));
+    const page: Row[] = Array.from({length: 50}, (_, i) => ({id: Math.floor(i / 17), statut: 's0', montant: 0}));
+    const collapsed = new Set(['s11']);
+    const started = performance.now();
+    let items = 0;
+    for (let turn = 0; turn < 20; turn++) {
+      items += remoteGroupedPage(page, levels, summaries, collapsed, 0, 50).length;
+    }
+    const each = (performance.now() - started) / 20;
+    // Le builder Angular masque `console` : la mesure passe par la sortie du processus.
+    (globalThis as {process?: {stdout?: {write(text: string): void}}}).process?.stdout?.write(`[perf] regroupement paginé, 60 620 groupes du serveur : page composée en ${each.toFixed(1)} ms
+`);
+    expect(items).toBeGreaterThan(0);
+    expect(each).toBeLessThan(60);
   });
 });

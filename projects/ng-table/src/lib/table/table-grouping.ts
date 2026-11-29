@@ -9,6 +9,7 @@ import {
     NgTableGroupRow,
     openGroupHeaders,
     remoteExpandedRowCount,
+    remoteSubgroupsMissing,
     remoteSummariesByPath,
     RowGroup,
 } from '../row-grouping';
@@ -41,7 +42,7 @@ export type TableGroupingHost<T> = Pick<
   readonly filtering: Pick<TableFiltering<T>, 'resolvedFilterOptions'>;
   readonly paging: Pick<TablePaging<T>, 'pageItems' | 'pagingActive'>;
   readonly query: Pick<TableQueryState<T>, 'buildRemoteQuery' | 'emitRemoteQuery' | 'onQueryStateChanged'>;
-  readonly remote: Pick<TableRemoteBlocks<T>, 'blockMode' | 'groupSummaries' | 'onGroupsToggled'>;
+  readonly remote: Pick<TableRemoteBlocks<T>, 'blockMode' | 'groupLayout' | 'groupSummaries' | 'onGroupsToggled'>;
   readonly sorting: Pick<TableSorting<T>, 'sortState'>;
   readonly tree: Pick<TableTree<T>, 'active'>;
   readonly viewport: Pick<TableViewport<T>, 'virtualRange'>;
@@ -154,8 +155,13 @@ export class TableGrouping<T> {
    */
   readonly stickyGroupExtras = computed<NgTableGroupRow<T>[]>(() => {
     const range = this.table.viewport.virtualRange();
+    if (range && this.table.remote.blockMode()) {
+      // Modèle par blocs : pas de liste d'éléments, les en-têtes viennent de la disposition des groupes.
+      const layout = this.table.stickyGroupHeaders() ? this.table.remote.groupLayout() : null;
+      return layout ? layout.openHeaders(range.start) : [];
+    }
     const headers = this.groupHeaderPositions();
-    if (!range || headers.length === 0 || this.table.remote.blockMode()) {
+    if (!range || headers.length === 0) {
       return [];
     }
     const items = this.table.paging.pageItems();
@@ -175,9 +181,10 @@ export class TableGrouping<T> {
     const result = new Map<string, Record<string, string>>();
     const columns = this.table.columns().filter((column) => column.aggregate);
     if (this.table.dataMode() === 'remote') {
-      for (const [key, summary] of this.summariesByKey()) {
-        result.set(key, this.formatAggregates(columns, summary.aggregates ?? {}));
-      }
+      // Résumés du serveur : mis en forme à la demande (voir `groupAggregate`). Un regroupement fin en compte des
+      // milliers, dont une poignée seulement est à l'écran.
+      this.summariesByKey();
+      this.table.effectiveLabels();
       return result;
     }
     for (const group of flattenGroups(this.groups() ?? [])) {
@@ -345,8 +352,11 @@ export class TableGrouping<T> {
     if (this.table.dataMode() !== 'remote' || !this.groupsCollapsible()) {
       return;
     }
+    // Les résumés de groupes ne dépendent pas des groupes repliés : on ne les redemande que s'il manque les
+    // sous-groupes d'un groupe qu'on vient de déplier.
+    const summariesNeeded = remoteSubgroupsMissing(this.summaries() ?? [], keys, this.groupColumns().length);
     if (this.table.remote.blockMode()) {
-      this.table.remote.onGroupsToggled();
+      this.table.remote.onGroupsToggled(summariesNeeded);
       return;
     }
     const size = this.table.pageSize();
@@ -357,7 +367,7 @@ export class TableGrouping<T> {
         this.table.pageIndex.set(lastPage);
       }
     }
-    this.table.query.emitRemoteQuery(this.table.query.buildRemoteQuery(this.table.pageIndex(), size));
+    this.table.query.emitRemoteQuery(this.table.query.buildRemoteQuery(this.table.pageIndex(), size, summariesNeeded));
   }
 
   /** Libellé de la valeur d'un groupe : libellé d'option du filtre s'il existe, sinon la valeur. */
@@ -378,8 +388,17 @@ export class TableGrouping<T> {
   }
 
   groupAggregate(group: RowGroup<T>, columnId: string): string {
-    return this.groupAggregates().get(group.key)?.[columnId] ?? '';
+    const texts = this.groupAggregates();
+    let ofGroup = texts.get(group.key);
+    if (!ofGroup && this.table.dataMode() === 'remote') {
+      const summary = this.summariesByKey().get(group.key);
+      ofGroup = summary ? this.formatAggregates(this.aggregateColumns(), summary.aggregates ?? {}) : {};
+      texts.set(group.key, ofGroup); // gardé jusqu'aux prochains résumés
+    }
+    return ofGroup?.[columnId] ?? '';
   }
+
+  private readonly aggregateColumns = computed(() => this.table.columns().filter((column) => column.aggregate));
 
   private aggregateTexts(columns: NgTableColumn<T>[], rows: readonly T[]): Record<string, string> {
     return this.formatAggregates(columns, Object.fromEntries(columns.map((column) => [column.id, computeAggregate(column, rows)])));

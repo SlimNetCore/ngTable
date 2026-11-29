@@ -37,7 +37,7 @@ export type TableKeyboardHost<T> = Pick<
   readonly columnLayout: Pick<TableColumnLayout<T>, 'displayedColumnIds' | 'visibleColumns'>;
   readonly data: Pick<TableData<T>, 'rowKey'>;
   readonly detail: Pick<TableDetail<T>, 'followKeyboardRow' | 'turnPageFromKeyboard'>;
-  readonly grouping: Pick<TableGrouping<T>, 'groupsCollapsible' | 'rowsExpandable' | 'stickyGroupExtras' | 'toggleGroup'>;
+  readonly grouping: Pick<TableGrouping<T>, 'groupsCollapsible' | 'rowsExpandable' | 'toggleGroup'>;
   readonly range: Pick<TableRangeSelection<T>, 'moveRangeWithKeyboard'>;
   readonly render: Pick<TableRender<T>, 'onRowClick' | 'tableRows'>;
   readonly reuse: Pick<TableRowReuse<T>, 'rowReuseActive' | 'rowSlotJumps'>;
@@ -99,7 +99,8 @@ export class TableKeyboard<T> {
     if (!this.table.viewport.virtualRange() || count === 0 || !Number.isFinite(rank) || rank <= 0) {
       return false;
     }
-    const offset = this.table.aria.headerRowCount() + 1 + this.table.grouping.stickyGroupExtras().length;
+    // Le rang ARIA d'une ligne est sa place dans la liste : les en-têtes de groupe rappelés en tête de zone ne le décalent pas.
+    const offset = this.table.aria.headerRowCount() + 1;
     const current = rank - offset;
     const target = key === 'End' ? count - 1 : key === 'Home' ? 0 : Math.min(count - 1, Math.max(0, current + (key === 'PageDown' ? GRID_PAGE_STEP : -GRID_PAGE_STEP)));
     if (target === current || table.querySelector(`tr.data-row[aria-rowindex="${target + offset}"], tr.group-row[aria-rowindex="${target + offset}"]`)) {
@@ -123,7 +124,7 @@ export class TableKeyboard<T> {
         if (!table) {
           return;
         }
-        const rank = index + this.table.aria.headerRowCount() + 1 + this.table.grouping.stickyGroupExtras().length;
+        const rank = index + this.table.aria.headerRowCount() + 1;
         const row = table.querySelector<HTMLTableRowElement>(`tr.data-row[aria-rowindex="${rank}"], tr.group-row[aria-rowindex="${rank}"]`);
         if (!row || row.cells.length === 0) {
           if (attempt < 12) {

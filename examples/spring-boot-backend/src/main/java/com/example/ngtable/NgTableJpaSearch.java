@@ -12,6 +12,7 @@ import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Selection;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -20,7 +21,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -41,6 +44,17 @@ public class NgTableJpaSearch<E> {
   private final String idAttribute;
   private final Map<String, NgTableColumn> columns = new LinkedHashMap<>();
   private int maxPageSize = 500;
+  /** Au-delà, l'arbre des groupes n'est pas gardé en mémoire. */
+  private static final int MAX_CACHED_GROUPS = 50_000;
+  private Duration groupCacheDuration = Duration.ofSeconds(30);
+  private Supplier<Object> dataVersion;
+  /** Arbres de groupes des dernières requêtes (le plus ancien sort au-delà de 32). */
+  private final Map<GroupCacheKey, CachedGroups> groupCache = new LinkedHashMap<>(16, 0.75f, true) {
+    @Override
+    protected boolean removeEldestEntry(Map.Entry<GroupCacheKey, CachedGroups> eldest) {
+      return size() > 32;
+    }
+  };
 
   /**
    * @param idAttribute attribut unique ajouté en dernier critère de tri : sans lui, deux
@@ -67,18 +81,29 @@ public class NgTableJpaSearch<E> {
     }
     List<NgTableColumn> groups = groupColumns(query);
 
-    // 1. La page : triée d'abord par les colonnes de regroupement (niveau après niveau), sans les groupes repliés.
-    List<E> rows = rowsQuery(query, groups, true)
-        .setFirstResult(page.index() * page.size())
-        .setMaxResults(page.size())
-        .getResultList();
+    if (groups.isEmpty()) {
+      List<E> rows = rowsQuery(query, groups, true)
+          .setFirstResult(page.index() * page.size())
+          .setMaxResults(page.size())
+          .getResultList();
+      return new NgTable.Result<>(rows, count(query, groups, true), null);
+    }
 
-    // 2. Le total : lignes des groupes dépliés seulement (c'est ce que pagine la table).
-    long total = count(query, groups, true);
+    // 1. Les groupes : l'arbre complet (tous les niveaux, repliés compris), calculé par UN seul GROUP BY et gardé
+    //    en mémoire. Changer de page, charger un bloc, replier ou déplier un groupe ne relit donc pas la table.
+    GroupNode tree = groupTree(query, groups);
+    List<List<String>> collapsed = query.collapsedPaths();
+    collapsed.forEach(path -> checkCollapsedPath(path, groups));
 
-    // 3. Les résumés : les groupes de chaque niveau (repliés compris), dans le même ordre que les lignes.
-    // En défilement continu, seul le premier bloc d'une requête les demande.
-    List<NgTable.GroupSummary> summaries = groups.isEmpty() || !query.wantsGroupSummaries() ? null : summaries(query, groups);
+    // 2. La page : l'arbre dit quels groupes elle traverse et où elle commence dans le premier. On ne lit que
+    //    les lignes de ces groupes-là, au lieu de trier toute la table pour en sauter le début.
+    List<E> rows = groupedPage(query, groups, tree, collapsed, (long) page.index() * page.size(), page.size());
+
+    // 3. Le total (lignes des groupes dépliés : ce que pagine la table) et les résumés se lisent dans cet arbre.
+    long total = tree.expandedRows(collapsed, new ArrayList<>());
+    List<NgTable.GroupSummary> summaries = query.wantsGroupSummaries()
+        ? tree.summaries(collapsed, new ArrayList<>(), groups.size())
+        : null; // défilement continu ou changement de page : la table garde ceux qu'elle a
     return new NgTable.Result<>(rows, total, summaries);
   }
 
@@ -142,63 +167,309 @@ public class NgTableJpaSearch<E> {
         .orElse(new NgTable.Sort(group.id, "asc"));
   }
 
+  /** Un groupe du dernier niveau que la page traverse : son chemin et son nombre de lignes. */
+  private record Leaf(List<String> path, long count) {
+  }
+
+  /** Au-delà de ce nombre de groupes traversés par une page, une seule requête les lit tous. */
+  private static final int LEAVES_READ_ONE_BY_ONE = 4;
+  /** Au-delà, la page est lue par la requête générale (tri de toute la table). */
+  private static final int MAX_LEAVES_PER_PAGE = 200;
+
   /**
-   * Résumés de tous les niveaux : un {@code GROUP BY} par niveau (sur les colonnes du premier niveau à celui-ci),
-   * puis chaque groupe est rangé sous son parent. Les sous-groupes d'un groupe replié ne sont pas calculés : la
-   * table ne les affiche pas, et un regroupement fin peut en compter des milliers.
+   * Lignes {@code [offset, offset + size)} de la liste regroupée, groupes repliés exclus. L'arbre donne, dans
+   * l'ordre, le nombre de lignes de chaque groupe du dernier niveau : la page se réduit à quelques groupes, et son
+   * début à un décalage dans le premier. Le coût ne dépend plus de la profondeur de la page dans la liste.
    */
-  private List<NgTable.GroupSummary> summaries(NgTable.Query query, List<NgTableColumn> groups) {
-    List<NgTableColumn> aggregated = columns.values().stream().filter(c -> c.aggregate != null).toList();
-    List<List<String>> collapsed = query.collapsedPaths();
-    List<NgTable.GroupSummary> roots = new ArrayList<>();
-    Map<List<String>, NgTable.GroupSummary> byPath = new LinkedHashMap<>();
+  private List<E> groupedPage(NgTable.Query query, List<NgTableColumn> groups, GroupNode tree, List<List<String>> collapsed,
+      long offset, int size) {
+    List<Leaf> leaves = new ArrayList<>();
+    long[] firstOffset = {0};
+    boolean complete = tree.leavesIn(collapsed, new ArrayList<>(), offset, offset + size, new long[] {0}, leaves, firstOffset,
+        MAX_LEAVES_PER_PAGE);
+    if (!complete) {
+      // Des centaines de petits groupes dans une page : la requête générale reste la plus simple.
+      return rowsQuery(query, groups, true).setFirstResult((int) offset).setMaxResults(size).getResultList();
+    }
+    if (leaves.isEmpty()) {
+      return List.of();
+    }
+    if (leaves.size() > LEAVES_READ_ONE_BY_ONE) {
+      return leafRows(query, groups, leaves, (int) firstOffset[0], size);
+    }
+    List<E> rows = new ArrayList<>(size);
+    for (int i = 0; i < leaves.size() && rows.size() < size; i++) {
+      rows.addAll(leafRows(query, groups, List.of(leaves.get(i)), i == 0 ? (int) firstOffset[0] : 0, size - rows.size()));
+    }
+    return rows;
+  }
 
-    for (int depth = 0; depth < groups.size(); depth++) {
-      CriteriaBuilder cb = em.getCriteriaBuilder();
-      CriteriaQuery<Tuple> cq = cb.createTupleQuery();
-      Root<E> root = cq.from(entity);
-      List<Expression<?>> keys = new ArrayList<>();
-      List<Order> orders = new ArrayList<>();
-      for (NgTableColumn group : groups.subList(0, depth + 1)) {
-        Path<Object> key = path(root, group.attribute);
-        keys.add(key);
-        orders.add(order(cb, key, groupSort(query, group).descending()));
-      }
-      List<Selection<?>> selections = new ArrayList<>(keys);
-      selections.add(cb.count(root));
-      for (NgTableColumn column : aggregated) {
-        selections.add(aggregate(cb, path(root, column.attribute), column.aggregate));
-      }
-      // Niveau 0 : tous les groupes. Niveau d : seulement sous les groupes dont aucun parent n'est replié.
-      cq.select(cb.tuple(selections.toArray(Selection<?>[]::new)))
-          .where(where(query, groups, depth, cb, root))
-          .groupBy(keys)
-          .orderBy(orders);
-
-      boolean lastLevel = depth == groups.size() - 1;
-      for (Tuple tuple : em.createQuery(cq).getResultList()) {
-        List<String> path = new ArrayList<>();
-        for (int level = 0; level <= depth; level++) {
-          path.add(groupKey(tuple.get(level)));
-        }
-        Map<String, Object> aggregates = new LinkedHashMap<>();
-        for (int i = 0; i < aggregated.size(); i++) {
-          aggregates.put(aggregated.get(i).id, tuple.get(depth + 2 + i));
-        }
-        NgTable.GroupSummary summary = new NgTable.GroupSummary(path.get(depth), tuple.get(depth + 1, Long.class), aggregates,
-            lastLevel || collapsed.contains(path) ? null : new ArrayList<>());
-        byPath.put(path, summary);
-        if (depth == 0) {
-          roots.add(summary);
-        } else {
-          NgTable.GroupSummary parent = byPath.get(path.subList(0, depth));
-          if (parent != null && parent.children() != null) {
-            parent.children().add(summary);
-          }
-        }
+  /** Lignes des groupes donnés (consécutifs dans la liste), dans l'ordre de la table. */
+  private List<E> leafRows(NgTable.Query query, List<NgTableColumn> groups, List<Leaf> leaves, int offset, int size) {
+    CriteriaBuilder cb = em.getCriteriaBuilder();
+    CriteriaQuery<E> cq = cb.createQuery(entity);
+    Root<E> root = cq.from(entity);
+    Predicate inLeaves = cb.or(leaves.stream().map(leaf -> inGroup(leaf.path(), groups, cb, root)).toArray(Predicate[]::new));
+    cq.where(cb.and(where(query, groups, 0, cb, root), inLeaves));
+    List<Order> orders = new ArrayList<>();
+    if (leaves.size() > 1) {
+      // Plusieurs groupes : leur ordre compte. Un seul : ses colonnes de regroupement sont constantes.
+      for (NgTableColumn group : groups) {
+        orders.add(order(cb, path(root, group.attribute), groupSort(query, group).descending()));
       }
     }
-    return roots;
+    for (NgTable.Sort sort : query.sorts()) {
+      if (groups.stream().noneMatch(group -> group.id.equals(sort.columnId()))) {
+        NgTableColumn column = column(sort.columnId(), c -> c.sortable, "triable");
+        orders.add(order(cb, path(root, column.attribute), sort.descending()));
+      }
+    }
+    orders.add(cb.asc(root.get(idAttribute)));
+    cq.orderBy(orders);
+    return em.createQuery(cq).setFirstResult(offset).setMaxResults(size).getResultList();
+  }
+
+  private static void checkCollapsedPath(List<String> collapsedPath, List<NgTableColumn> groups) {
+    if (collapsedPath.isEmpty() || collapsedPath.size() > groups.size()) {
+      throw new IllegalArgumentException("Chemin de groupe replié invalide : " + collapsedPath);
+    }
+  }
+
+  /**
+   * Durée pendant laquelle l'arbre des groupes d'une requête est gardé en mémoire (30 secondes par défaut ;
+   * {@link Duration#ZERO} pour le recalculer à chaque fois). Il ne dépend ni de la page ni des groupes repliés :
+   * seuls les filtres, la recherche et les colonnes de regroupement le changent. Appelez
+   * {@link #invalidateGroups()} quand les données changent.
+   */
+  public NgTableJpaSearch<E> cacheGroups(Duration duration) {
+    this.groupCacheDuration = duration;
+    invalidateGroups();
+    return this;
+  }
+
+  /**
+   * Version des données : une valeur qui change quand la table change (par exemple {@code count(*)} et
+   * {@code max(modifieLe)}). Lue à chaque requête, donc à garder peu coûteuse. Un arbre de groupes gardé en mémoire
+   * n'est réutilisé que si elle n'a pas changé : les écritures faites par d'autres programmes sont alors vues
+   * aussitôt, sans attendre la fin de la durée de {@link #cacheGroups}.
+   */
+  public NgTableJpaSearch<E> dataVersion(Supplier<Object> version) {
+    this.dataVersion = version;
+    return this;
+  }
+
+  /** Oublie les arbres de groupes gardés en mémoire : à appeler après toute écriture sur l'entité. */
+  public void invalidateGroups() {
+    synchronized (groupCache) {
+      groupCache.clear();
+    }
+  }
+
+  /** Ce qui détermine l'arbre des groupes : ni la page, ni les groupes repliés, ni les tris des autres colonnes. */
+  private record GroupCacheKey(Map<String, String> filters, String search, List<String> groups, List<Boolean> descending) {
+  }
+
+  private record CachedGroups(GroupNode tree, long expiresAt, Object version) {
+  }
+
+  private GroupNode groupTree(NgTable.Query query, List<NgTableColumn> groups) {
+    GroupCacheKey key = new GroupCacheKey(Map.copyOf(query.filters()), query.search(),
+        groups.stream().map(group -> group.id).toList(),
+        groups.stream().map(group -> groupSort(query, group).descending()).toList());
+    long now = System.nanoTime();
+    Object version = dataVersion == null ? null : dataVersion.get();
+    synchronized (groupCache) {
+      CachedGroups cached = groupCache.get(key);
+      if (cached != null && cached.expiresAt() - now > 0 && Objects.equals(cached.version(), version)) {
+        return cached.tree();
+      }
+    }
+    GroupNode tree = loadGroupTree(query, groups);
+    if (!groupCacheDuration.isZero() && tree.size <= MAX_CACHED_GROUPS) {
+      synchronized (groupCache) {
+        groupCache.put(key, new CachedGroups(tree, now + groupCacheDuration.toNanos(), version));
+      }
+    }
+    return tree;
+  }
+
+  /**
+   * L'arbre des groupes en une requête : un {@code GROUP BY} sur toutes les colonnes de regroupement (le niveau le
+   * plus fin), trié comme les lignes ; les niveaux supérieurs s'obtiennent en additionnant, sans relire la table.
+   * Une moyenne ne s'additionne pas : on cumule sa somme et son effectif.
+   */
+  private GroupNode loadGroupTree(NgTable.Query query, List<NgTableColumn> groups) {
+    List<NgTableColumn> aggregated = columns.values().stream().filter(c -> c.aggregate != null).toList();
+    CriteriaBuilder cb = em.getCriteriaBuilder();
+    CriteriaQuery<Tuple> cq = cb.createTupleQuery();
+    Root<E> root = cq.from(entity);
+    List<Expression<?>> keys = new ArrayList<>();
+    List<Order> orders = new ArrayList<>();
+    for (NgTableColumn group : groups) {
+      Path<Object> key = path(root, group.attribute);
+      keys.add(key);
+      orders.add(order(cb, key, groupSort(query, group).descending()));
+    }
+    List<Selection<?>> selections = new ArrayList<>(keys);
+    selections.add(cb.count(root));
+    for (NgTableColumn column : aggregated) {
+      Path<Object> value = path(root, column.attribute);
+      // Pour chaque colonne : de quoi recomposer son agrégat à tous les niveaux.
+      selections.add(aggregate(cb, value, column.aggregate == NgTableColumn.Aggregate.AVG ? NgTableColumn.Aggregate.SUM : column.aggregate));
+      selections.add(cb.count(value));
+    }
+    cq.select(cb.tuple(selections.toArray(Selection<?>[]::new)))
+        .where(where(query, groups, 0, cb, root))
+        .groupBy(keys)
+        .orderBy(orders);
+
+    GroupNode tree = new GroupNode("", aggregated);
+    int levels = groups.size();
+    for (Tuple tuple : em.createQuery(cq).getResultList()) {
+      long count = tuple.get(levels, Long.class);
+      GroupNode node = tree;
+      node.add(count, tuple, levels + 1);
+      for (int level = 0; level < levels; level++) {
+        String key = groupKey(tuple.get(level));
+        GroupNode child = node.children.get(key);
+        if (child == null) {
+          child = new GroupNode(key, aggregated);
+          node.children.put(key, child);
+          tree.size++;
+        }
+        child.add(count, tuple, levels + 1);
+        node = child;
+      }
+    }
+    return tree;
+  }
+
+  /** Un groupe de l'arbre : son effectif, ses agrégats, ses sous-groupes dans l'ordre d'affichage. */
+  private static final class GroupNode {
+    final String key;
+    final List<NgTableColumn> aggregated;
+    final Map<String, GroupNode> children = new LinkedHashMap<>();
+    /** Par colonne agrégée : somme, minimum ou maximum cumulé, et nombre de valeurs non vides. */
+    final Object[] values;
+    final long[] valueCounts;
+    long count;
+    /** Nombre de groupes sous ce nœud (tenu sur la racine seulement). */
+    int size;
+
+    GroupNode(String key, List<NgTableColumn> aggregated) {
+      this.key = key;
+      this.aggregated = aggregated;
+      this.values = new Object[aggregated.size()];
+      this.valueCounts = new long[aggregated.size()];
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void add(long rows, Tuple tuple, int firstAggregate) {
+      count += rows;
+      for (int i = 0; i < aggregated.size(); i++) {
+        Object value = tuple.get(firstAggregate + 2 * i);
+        valueCounts[i] += tuple.get(firstAggregate + 2 * i + 1, Long.class);
+        if (value == null) {
+          continue;
+        }
+        Object current = values[i];
+        values[i] = switch (aggregated.get(i).aggregate) {
+          case SUM, AVG -> current == null ? decimal(value) : ((BigDecimal) current).add(decimal(value));
+          case MIN -> current == null || ((Comparable) value).compareTo(current) < 0 ? value : current;
+          case MAX -> current == null || ((Comparable) value).compareTo(current) > 0 ? value : current;
+          case COUNT -> null; // l'effectif des valeurs non vides suffit
+        };
+      }
+    }
+
+    private static BigDecimal decimal(Object value) {
+      return value instanceof BigDecimal number ? number : new BigDecimal(value.toString());
+    }
+
+    Map<String, Object> aggregates() {
+      Map<String, Object> result = new LinkedHashMap<>();
+      for (int i = 0; i < aggregated.size(); i++) {
+        NgTableColumn column = aggregated.get(i);
+        result.put(column.id, switch (column.aggregate) {
+          case COUNT -> valueCounts[i];
+          case AVG -> values[i] == null || valueCounts[i] == 0 ? null
+              : ((BigDecimal) values[i]).divide(BigDecimal.valueOf(valueCounts[i]), java.math.MathContext.DECIMAL64).doubleValue();
+          default -> values[i];
+        });
+      }
+      return result;
+    }
+
+    /** Lignes des groupes dépliés sous ce nœud. {@code path} : le chemin du nœud, modifié puis remis en l'état. */
+    long expandedRows(List<List<String>> collapsed, List<String> path) {
+      if (children.isEmpty()) {
+        return count;
+      }
+      long rows = 0;
+      for (GroupNode child : children.values()) {
+        path.add(child.key);
+        if (!collapsed.contains(path)) {
+          rows += child.expandedRows(collapsed, path);
+        }
+        path.remove(path.size() - 1);
+      }
+      return rows;
+    }
+
+    /**
+     * Groupes du dernier niveau, dépliés, qui portent les lignes {@code [from, to)} de la liste. {@code position}
+     * avance au fil du parcours ; {@code firstOffset} reçoit le décalage de {@code from} dans le premier groupe.
+     * Renvoie {@code false} s'il y en a plus de {@code max} : l'appelant lit alors la page autrement.
+     */
+    boolean leavesIn(List<List<String>> collapsed, List<String> path, long from, long to, long[] position, List<Leaf> leaves,
+        long[] firstOffset, int max) {
+      for (GroupNode child : children.values()) {
+        if (position[0] >= to) {
+          return true;
+        }
+        path.add(child.key);
+        try {
+          if (collapsed.contains(path)) {
+            continue;
+          }
+          if (!child.children.isEmpty()) {
+            // Aucun groupe replié dessous et tout le groupe avant la page : on le saute d'un bloc.
+            if (position[0] + child.count <= from && collapsed.stream().noneMatch(c -> c.size() > path.size() && c.subList(0, path.size()).equals(path))) {
+              position[0] += child.count;
+            } else if (!child.leavesIn(collapsed, path, from, to, position, leaves, firstOffset, max)) {
+              return false;
+            }
+            continue;
+          }
+          if (position[0] + child.count > from) {
+            if (leaves.isEmpty()) {
+              firstOffset[0] = from - position[0];
+            }
+            if (leaves.size() == max) {
+              return false;
+            }
+            leaves.add(new Leaf(List.copyOf(path), child.count));
+          }
+          position[0] += child.count;
+        } finally {
+          path.remove(path.size() - 1);
+        }
+      }
+      return true;
+    }
+
+    /** Résumés des sous-groupes, dans l'ordre ; ceux d'un groupe replié ne sont pas détaillés. */
+    List<NgTable.GroupSummary> summaries(List<List<String>> collapsed, List<String> path, int levels) {
+      List<NgTable.GroupSummary> summaries = new ArrayList<>(children.size());
+      for (GroupNode child : children.values()) {
+        path.add(child.key);
+        boolean detailed = path.size() < levels && !collapsed.contains(path);
+        summaries.add(new NgTable.GroupSummary(child.key, child.count, child.aggregates(),
+            detailed ? child.summaries(collapsed, path, levels) : null));
+        path.remove(path.size() - 1);
+      }
+      return summaries;
+    }
   }
 
   /**

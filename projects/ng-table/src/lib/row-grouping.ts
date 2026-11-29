@@ -289,15 +289,61 @@ export function remoteSummariesByPath<S extends RemoteGroupSummaryLike>(summarie
  * pour son propre compte sinon.
  */
 export function remoteExpandedRowCount(summaries: readonly RemoteGroupSummaryLike[], collapsedKeys: ReadonlySet<string>): number {
-  const count = (list: readonly RemoteGroupSummaryLike[], parentKey: string | null): number =>
-    list.reduce((total, summary) => {
+  const around = collapsedAncestors(collapsedKeys);
+  const count = (list: readonly RemoteGroupSummaryLike[], parentKey: string | null): number => {
+    let total = 0;
+    for (const summary of list) {
+      // Sans rien de replié, le compte d'un groupe suffit : inutile de composer sa clé ni de le parcourir.
+      if (collapsedKeys.size === 0 && summary.count !== undefined) {
+        total += summary.count;
+        continue;
+      }
+      const key = parentKey === null ? summary.key : parentKey + GROUP_PATH_SEPARATOR + summary.key;
+      if (!collapsedKeys.has(key)) {
+        total += mustDescend(summary, key, around) ? count(summary.children!, key) : (summary.count ?? 0);
+      }
+    }
+    return total;
+  };
+  return count(summaries, null);
+}
+
+/**
+ * Clés des groupes qui contiennent un groupe replié (ses parents, à tous les niveaux). Les autres groupes dépliés
+ * comptent pour leur nombre de lignes, sans qu'on ait à parcourir leurs sous-groupes : avec des milliers de
+ * sous-groupes et quelques groupes repliés, on ne visite que les chemins qui mènent à ces derniers.
+ */
+function collapsedAncestors(collapsedKeys: ReadonlySet<string>): Set<string> {
+  const around = new Set<string>();
+  for (const key of collapsedKeys) {
+    for (let cut = key.indexOf(GROUP_PATH_SEPARATOR); cut !== -1; cut = key.indexOf(GROUP_PATH_SEPARATOR, cut + 1)) {
+      around.add(key.slice(0, cut));
+    }
+  }
+  return around;
+}
+
+/** Faut-il parcourir les sous-groupes de ce groupe déplié ? Seulement s'il en contient un replié, ou s'il n'a pas de compte. */
+function mustDescend(summary: RemoteGroupSummaryLike, key: string, around: ReadonlySet<string>): boolean {
+  return !!summary.children?.length && (summary.count === undefined || around.has(key));
+}
+
+/**
+ * Mode `remote`, plusieurs niveaux : un groupe déplié dont on ne connaît pas les sous-groupes ? Le serveur ne détaille
+ * pas un groupe replié ; quand on le déplie, il faut lui redemander les résumés. Dans tous les autres cas (changer de
+ * page, replier, déplier un groupe déjà détaillé), ceux qu'on a suffisent.
+ */
+export function remoteSubgroupsMissing(summaries: readonly RemoteGroupSummaryLike[], collapsedKeys: ReadonlySet<string>, levelCount: number): boolean {
+  const missing = (list: readonly RemoteGroupSummaryLike[], parentKey: string | null, depth: number): boolean =>
+    depth < levelCount - 1 &&
+    list.some((summary) => {
       const key = parentKey === null ? summary.key : parentKey + GROUP_PATH_SEPARATOR + summary.key;
       if (collapsedKeys.has(key)) {
-        return total;
+        return false;
       }
-      return total + (summary.children?.length ? count(summary.children, key) : (summary.count ?? 0));
-    }, 0);
-  return count(summaries, null);
+      return summary.children?.length ? missing(summary.children, key, depth + 1) : (summary.count ?? 0) > 0;
+    });
+  return missing(summaries, null, 0);
 }
 
 /**
@@ -334,25 +380,32 @@ export function remoteGroupedPage<T>(
     return group;
   };
 
-  const totalExpanded = remoteExpandedRowCount(summaries, collapsedKeys);
-  // Groupes repliés de cette page, avec l'index (dans la page) de la ligne qu'ils précèdent.
+  // Groupes repliés de cette page, avec l'index (dans la page) de la ligne qu'ils précèdent. Rien de replié : rien
+  // à placer, on ne parcourt pas les résumés (un regroupement fin en compte des milliers).
   const placements: {index: number; path: RowGroup<T>[]}[] = [];
-  let position = 0;
-  const visit = (list: readonly RemoteGroupSummaryLike[], ancestors: RowGroup<T>[], parentKey: string | null) => {
-    for (const summary of list) {
-      const key = parentKey === null ? summary.key : parentKey + GROUP_PATH_SEPARATOR + summary.key;
-      if (collapsedKeys.has(key)) {
-        if (position >= pageStart && (position < pageEnd || position === totalExpanded)) {
-          placements.push({index: position - pageStart, path: [...ancestors, groupFor(key, summary.key, ancestors.length)]});
+  if (collapsedKeys.size > 0) {
+    const totalExpanded = remoteExpandedRowCount(summaries, collapsedKeys);
+    const around = collapsedAncestors(collapsedKeys);
+    let position = 0;
+    const visit = (list: readonly RemoteGroupSummaryLike[], ancestors: RowGroup<T>[], parentKey: string | null) => {
+      for (const summary of list) {
+        if (position >= pageEnd && pageEnd < totalExpanded) {
+          return; // au-delà de la page, et ce n'est pas la dernière : plus rien à placer
         }
-      } else if (summary.children?.length) {
-        visit(summary.children, [...ancestors, groupFor(key, summary.key, ancestors.length)], key);
-      } else {
-        position += summary.count ?? 0;
+        const key = parentKey === null ? summary.key : parentKey + GROUP_PATH_SEPARATOR + summary.key;
+        if (collapsedKeys.has(key)) {
+          if (position >= pageStart && (position < pageEnd || position === totalExpanded)) {
+            placements.push({index: position - pageStart, path: [...ancestors, groupFor(key, summary.key, ancestors.length)]});
+          }
+        } else if (mustDescend(summary, key, around)) {
+          visit(summary.children!, [...ancestors, groupFor(key, summary.key, ancestors.length)], key);
+        } else {
+          position += summary.count ?? 0;
+        }
       }
-    }
-  };
-  visit(summaries, [], null);
+    };
+    visit(summaries, [], null);
+  }
 
   const units: GroupedUnit<T>[] = [];
   let next = 0;
@@ -378,7 +431,7 @@ export function remoteGroupedPage<T>(
 
 /**
  * En-têtes de groupe « ouverts » juste avant la position `start` : celui du groupe auquel appartient l'élément
- * `start`, précédé de ses groupes parents. `headers` liste les en-têtes de la liste affichée (position et niveau),
+ * `start`, précédé de ses groupes parents (ses seuls parents quand cet élément est lui-même un en-tête). `headers` liste les en-têtes de la liste affichée (position et niveau),
  * dans l'ordre. Renvoie leurs positions, du niveau le plus haut au plus profond.
  *
  * Sert à garder l'en-tête du groupe courant à l'écran en défilement virtuel, alors que sa ligne est sortie de la
@@ -396,7 +449,9 @@ export function openGroupHeaders(headers: readonly {index: number; depth: number
     }
   }
   const chain: number[] = [];
-  let wanted = Number.POSITIVE_INFINITY;
+  // L'élément `start` est lui-même un en-tête : seuls ses groupes parents sont ouverts au-dessus de lui. L'en-tête
+  // d'un groupe voisin de même niveau (déplié ou replié) n'a pas à rester collé : il se superposerait à celui-ci.
+  let wanted = low < headers.length && headers[low].index === start ? headers[low].depth : Number.POSITIVE_INFINITY;
   for (let i = low - 1; i >= 0 && wanted > 0; i--) {
     if (headers[i].depth < wanted) {
       chain.push(headers[i].index);

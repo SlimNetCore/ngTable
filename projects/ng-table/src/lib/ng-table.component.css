@@ -2910,21 +2910,27 @@ ng-table:dir(rtl) {
 }
 
 /* [stickyGroupHeaders] : l'en-tête du groupe en cours reste sous l'en-tête des colonnes ; un sous-groupe se place sous
-   son parent. Fond opaque : les lignes passent dessous. */
+   son parent. Même aspect qu'un en-tête de groupe ordinaire : seul le fond devient opaque, pour que les lignes
+   passent dessous. */
 .ng-table tr.group-row--sticky td {
   position: sticky;
   top: calc(var(--ngt-header-h, 0px) + var(--ngt-group-depth, 0) * var(--ngt-row-h, 48px));
-  z-index: 2;
-  background: var(--ngt-surface-alt, var(--app-surface-alt, #f4f6f9));
+  /* Deux en-têtes de même niveau peuvent se trouver collés au même endroit le temps d'un défilement : le plus bas
+     dans la liste passe devant, cellules et libellé compris. D'où un rang d'empilement qui suit l'ordre des lignes. */
+  z-index: calc(1 + var(--ngt-group-order, 0) * 2);
+  background: var(--ngt-surface, var(--app-surface, #ffffff));
   box-shadow: 0 1px 0 var(--ngt-border, rgba(20, 33, 43, 0.12));
 }
 
-.ng-table tr.group-row--sticky td.cdk-table-sticky {
-  z-index: 3;
+/* Dans la ligne : les colonnes figées, et la cellule du libellé (qui déborde sur ses voisines), passent devant. */
+.ng-table tr.group-row--sticky td.cdk-table-sticky,
+.ng-table tr.group-row--sticky td.group-cell--lead {
+  z-index: calc(2 + var(--ngt-group-order, 0) * 2);
 }
 
-.ng-table tr.group-row--sticky:hover td {
-  background: var(--ngt-hover-surface, var(--app-hover-surface, #e8f0f8));
+/* Ces rangs restent internes au corps du tableau : l'en-tête de colonnes et les panneaux gardent le dessus. */
+.ng-table.ngt-sticky-groups > tbody {
+  isolation: isolate;
 }
 
 @media print {

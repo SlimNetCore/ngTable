@@ -14,7 +14,7 @@ import type {TableSorting} from './table-sorting';
 /** Ce que `TableQueryState` lit de la table et des autres classes de `lib/table/`. */
 export type TableQueryStateHost<T> = Pick<
   NgTableComponent<T>,
-  'advancedFilter' | 'announce' | 'columns' | 'dataMode' | 'effectiveLabels' | 'filtersChange' | 'globalSearchChange' | 'groupBy' |
+  'advancedFilter' | 'announce' | 'columns' | 'dataMode' | 'effectiveLabels' | 'filtersChange' | 'globalSearchChange' | 'groupBy' | 'groupSummaries' |
   'groupLevels' | 'multiSort' | 'pageIndex' | 'pageSize' | 'paginator' | 'queryStateChange' | 'quietRepeat' | 'remoteQueryChange' |
   'sortChange' | 'sortsChange'
 > & {
@@ -162,7 +162,11 @@ export class TableQueryState<T> {
   }
 
   /** `page.size` vaut `0` quand la pagination n'est pas suivie (= tout). */
-  buildRemoteQuery(pageIndex: number, pageSize: number): NgTableRemoteQuery {
+  /**
+   * `summariesNeeded` : `false` quand les résumés de groupes en main restent valables (changement de page, repli),
+   * pour que le serveur ne les recalcule pas.
+   */
+  buildRemoteQuery(pageIndex: number, pageSize: number, summariesNeeded = true): NgTableRemoteQuery {
     const levels = this.table.grouping.groupColumns();
     const collapsed = levels.length > 0 && this.table.grouping.groupsCollapsible() ? [...this.table.grouping.collapsedGroups()] : [];
     return {
@@ -177,6 +181,8 @@ export class TableQueryState<T> {
       // Présents seulement avec plusieurs niveaux : la requête garde sa forme d'avant pour un seul niveau.
       ...(levels.length > 1 ? {groupLevels: levels.slice(1).map((column) => column.id), collapsedGroupPaths: collapsed.map((key) => key.split(GROUP_PATH_SEPARATOR))} : {}),
       collapsedGroups: collapsed,
+      // Sans résumés en main, il les faut de toute façon.
+      ...(levels.length > 0 ? {groupSummariesNeeded: summariesNeeded || !this.table.groupSummaries()} : {}),
     };
   }
 

@@ -1,4 +1,4 @@
-import {computed, effect, signal, untracked} from '@angular/core';
+import {computed, effect, isDevMode, signal, untracked} from '@angular/core';
 import {Observable} from 'rxjs';
 import {take} from 'rxjs/operators';
 import {VirtualRange} from '../virtual-window';
@@ -50,6 +50,9 @@ export class TableRemoteBlocks<T> {
    * nombre de lignes de chaque groupe, donc la place de chaque en-tête dans la liste. `null` tant qu'aucun n'est arrivé.
    */
   readonly groupSummaries = signal<readonly NgTableGroupSummary[] | null>(null);
+
+  /** L'avertissement « pas de résumés de groupes » n'est écrit qu'une fois. */
+  private warnedNoSummaries = false;
 
   /** Génération du cache pour laquelle les résumés ont été demandés : on ne les demande qu'une fois par génération. */
   private summariesAskedFor = -1;
@@ -118,13 +121,16 @@ export class TableRemoteBlocks<T> {
   /**
    * Un groupe vient d'être replié ou déplié : les lignes du serveur changent de rang, le cache repart de zéro sans
    * quitter l'endroit affiché. Le nombre de lignes attendu se déduit des résumés en main, en attendant ceux que
-   * la prochaine réponse apportera.
+   * la prochaine réponse apportera (seulement s'il manque les sous-groupes d'un groupe déplié).
    */
-  onGroupsToggled(): void {
+  onGroupsToggled(summariesNeeded: boolean): void {
     this.resetBlocks(true);
     const layout = this.groupLayout();
     if (layout) {
       this.blockCache.totalCount = layout.rowCount;
+      if (!summariesNeeded) {
+        this.summariesAskedFor = this.blockCache.generation; // ceux qu'on a suffisent
+      }
     }
     this.blockVersion.update((version) => version + 1);
   }
@@ -226,6 +232,14 @@ export class TableRemoteBlocks<T> {
             const applied = this.blockCache.resolve(generation, blockIndex, response.rows, response.totalCount);
             if (applied && grouped && response.groupSummaries !== undefined) {
               this.groupSummaries.set(response.groupSummaries);
+            }
+            if (applied && asksSummaries && !response.groupSummaries && !this.groupSummaries() && !this.warnedNoSummaries && isDevMode()) {
+              this.warnedNoSummaries = true;
+              console.warn(
+                'ng-table : regroupement avec [remoteDatasource], mais getRows() n’a pas renvoyé `groupSummaries` pour la demande ' +
+                  'qui portait `groupSummariesNeeded: true`. Sans ces résumés, la table ne peut pas placer les en-têtes de groupe : ' +
+                  'les lignes s’affichent triées par groupe, sans en-tête.',
+              );
             }
             return applied;
           }),

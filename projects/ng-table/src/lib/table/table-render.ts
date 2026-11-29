@@ -108,7 +108,8 @@ export class TableRender<T> {
     const range = this.table.viewport.virtualRange();
     if (this.table.remote.blockMode() && range) {
       this.table.remote.blockVersion();
-      const items: TableItem<T>[] = [new NgTableSpacerRow('top', 0)];
+      // En-têtes du groupe en cours sortis de la tranche : remis en tête, où ils restent collés.
+      const items: TableItem<T>[] = [new NgTableSpacerRow('top', 0), ...this.table.grouping.stickyGroupExtras()];
       for (let index = range.start; index < range.end; index++) {
         items.push(this.table.remote.itemAt(index));
       }

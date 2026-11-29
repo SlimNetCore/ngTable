@@ -488,7 +488,7 @@ describe('NgTableComponent : pagination et mode distant', () => {
       expect(requests.map((request) => request.startRow)).toContain(100);
     });
 
-    it('replier un groupe : ses lignes sortent de la liste, le serveur les exclut, les résumés sont redemandés', async () => {
+    it('replier un groupe : ses lignes sortent de la liste, le serveur les exclut, sans recalculer les résumés', async () => {
       const {datasource, requests} = groupedDatasource();
       const {fixture, component} = await createTable({rows: [], dataMode: 'remote', remoteDatasource: datasource, groupBy: 'statut'});
       const queries: unknown[] = [];
@@ -497,7 +497,8 @@ describe('NgTableComponent : pagination et mode distant', () => {
 
       groupHeader(fixture, 0).click();
       await settle(fixture);
-      expect(requests.at(-1)).toMatchObject({collapsedGroups: ['BROUILLON'], startRow: 0, groupSummariesNeeded: true});
+      // Les comptes des groupes ne dépendent pas de ce qui est replié : la table garde ses résumés.
+      expect(requests.at(-1)).toMatchObject({collapsedGroups: ['BROUILLON'], startRow: 0, groupSummariesNeeded: false});
       expect(rendered(fixture).slice(0, 3)).toEqual(['1▸Statut : Brouillon 80 ligne(s)', '1▾Statut : Validée 150 ligne(s)', 'Client 80']);
       expect(component.viewport.virtualCount()).toBe(152);
       expect(queries).toEqual([]); // tout passe par getRows
@@ -524,9 +525,34 @@ describe('NgTableComponent : pagination et mode distant', () => {
 
       groupHeader(fixture, 1).click(); // replie Brouillon › inactifs (40 lignes)
       await settle(fixture);
-      expect(requests.at(-1)).toMatchObject({collapsedGroupPaths: [['BROUILLON', 'false']], groupSummariesNeeded: true});
+      expect(requests.at(-1)).toMatchObject({collapsedGroupPaths: [['BROUILLON', 'false']], groupSummariesNeeded: false});
       expect(rendered(fixture).slice(0, 3).map((label) => label.slice(0, 2))).toEqual(['1▾', '2▸', '2▾']);
       expect(component.viewport.virtualCount()).toBe(196);
+    });
+
+    it('en-têtes collants : ceux du groupe en cours restent en tête de la zone quand leur ligne en est sortie', async () => {
+      const {datasource} = groupedDatasource(2);
+      const {fixture, component} = await createTable({
+        rows: [], dataMode: 'remote', remoteDatasource: datasource, groupBy: 'statut', groupLevels: ['actif'], stickyGroupHeaders: true,
+      });
+      await settle(fixture);
+      const first = () => rendered(fixture).slice(0, 3).map((label) => label.slice(0, 2));
+      expect(first()).toEqual(['1▾', '2▾', 'Cl']);
+
+      // Au milieu du second sous-groupe de Brouillon : ses deux en-têtes sont remis en tête, puis les lignes.
+      component.scrollToIndex(70);
+      await settle(fixture);
+      expect(rendered(fixture).slice(0, 2).map((label) => label.slice(0, 2))).toEqual(['1▾', '2▾']);
+      expect(rendered(fixture)[0]).toContain('Brouillon 80 ligne(s)');
+      expect(rendered(fixture)[1]).toContain('40 ligne(s)');
+      expect(rendered(fixture)[2]).toMatch(/^Client \d+$/);
+      const extras = (fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr.group-row[data-ngt-group-extra]');
+      expect(extras).toHaveLength(2);
+      expect([...extras].every((row) => row.classList.contains('group-row--sticky'))).toBe(true);
+      // Les lignes gardent leur rang : les en-têtes rappelés ne le décalent pas.
+      const row = (fixture.nativeElement as HTMLElement).querySelector<HTMLTableRowElement>('tbody tr.data-row')!;
+      const position = component.viewport.virtualRange()!.start;
+      expect(Number(row.getAttribute('aria-rowindex'))).toBe(position + 2); // rang à partir de 1, après la ligne d'en-têtes
     });
 
     it('changer le tri repart du début et redemande les résumés', async () => {

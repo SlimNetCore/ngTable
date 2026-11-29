@@ -284,6 +284,28 @@ describe('NgTableComponent : regroupement', () => {
         expect(queries.at(-1)?.collapsedGroupPaths).toEqual([['VALIDEE', 'true'], ['VALIDEE']]);
       });
 
+      it('les résumés ne sont redemandés que s’ils ont pu changer, ou s’il manque les sous-groupes d’un groupe déplié', async () => {
+        // Le serveur ne détaille pas un groupe replié : VALIDEE arrive sans ses sous-groupes.
+        const summaries = [{key: 'VALIDEE', count: 2}, {key: 'BROUILLON', count: 1, children: [{key: 'false', count: 1}]}];
+        const queries: NgTableRemoteQuery[] = [];
+        const {component, fixture} = await createTable({
+          columns: groupColumns(), dataMode: 'remote', rows: [ROWS[1]], groupBy: 'statut', groupLevels: ['actif'], groupSummaries: summaries,
+          paginator: true, pageSize: 1, totalCount: 3,
+        });
+        component.grouping.collapsedGroups.set(new Set(['VALIDEE']));
+        component.remoteQueryChange.subscribe((q) => queries.push(q));
+        await fixture.whenStable();
+
+        component.paging.onPage({pageIndex: 1, previousPageIndex: 0, pageSize: 1, length: 3});
+        expect(queries.at(-1)?.groupSummariesNeeded, 'changer de page').toBe(false);
+        groupRows(fixture).find((row) => groupLabel(row).includes('Brouillon'))!.click();
+        expect(queries.at(-1)?.groupSummariesNeeded, 'replier un groupe').toBe(false);
+        groupRows(fixture).find((row) => groupLabel(row).includes('Validée'))!.click();
+        expect(queries.at(-1)?.groupSummariesNeeded, 'déplier un groupe dont les sous-groupes sont inconnus').toBe(true);
+        component.sorting.onHeaderSort(component.columns()[0]);
+        expect(queries.at(-1)?.groupSummariesNeeded, 'changer le tri').toBe(true);
+      });
+
       it('un seul niveau : la requête garde sa forme, sans groupLevels ni collapsedGroupPaths', async () => {
         const queries: NgTableRemoteQuery[] = [];
         const {component, fixture} = await createTable({

@@ -82,6 +82,23 @@ describe('block-group-layout', () => {
     expect(layout.displayIndexOf(2)).toBe(7);
   });
 
+  it('en-têtes ouverts avant une position : le groupe en cours et ses parents, du plus haut au plus profond', () => {
+    const layout = buildBlockGroupLayout(tree, [statut, client], new Set());
+    // Positions : 0 ▾A, 1 ▾x, 2-4 lignes, 5 ▾y, 6-7 lignes, 8 ▾B, 9 ▾x, 10-13 lignes.
+    const open = (start: number) => layout.openHeaders(start).map((header) => header.group.key);
+    expect(open(0)).toEqual([]);
+    expect(open(1)).toEqual(['A']);
+    expect(open(3)).toEqual(['A', path('A', 'x')]);
+    expect(open(5)).toEqual(['A']); // à la position de l'en-tête A/y : seul son parent reste collé
+    expect(open(7)).toEqual(['A', path('A', 'y')]);
+    expect(open(8)).toEqual([]); // B commence la tranche : plus rien d'ouvert au-dessus
+    // Un groupe replié qui précède la tranche ne reste pas collé non plus.
+    const collapsed = buildBlockGroupLayout(tree, [statut, client], new Set(['A']));
+    expect(collapsed.openHeaders(1).map((header) => header.group.key)).toEqual([]);
+    expect(collapsed.openHeaders(3).map((header) => header.group.key)).toEqual(['B', path('B', 'x')]);
+    expect(open(12)).toEqual(['B', path('B', 'x')]);
+  });
+
   it('beaucoup de groupes : même résultat qu’un parcours naïf', () => {
     let seed = 7;
     const random = (max: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % max;
@@ -131,5 +148,42 @@ describe('block-group-layout', () => {
       const rows = expected.slice(start, end).filter((item): item is number => typeof item === 'number');
       expect(layout.serverRange(start, end)).toEqual(rows.length ? {start: rows[0], end: rows[rows.length - 1] + 1} : null);
     }
+  });
+
+  it('[perf] 60 000 groupes sur trois niveaux : disposition, lecture de positions, en-têtes ouverts', () => {
+    // 20 statuts × 30 clients × 100 dates, 17 lignes par date : 1 020 000 lignes, 60 620 en-têtes.
+    const date: NgTableColumn<Row> = {id: 'date', header: 'Date', valueAccessor: () => ''};
+    const summaries = Array.from({length: 20}, (_, a) => ({
+      key: `s${a}`,
+      count: 30 * 100 * 17,
+      children: Array.from({length: 30}, (_, b) => ({
+        key: `c${b}`,
+        count: 100 * 17,
+        children: Array.from({length: 100}, (_, c) => ({key: `d${c}`, count: 17})),
+      })),
+    }));
+    let started = performance.now();
+    const layout = buildBlockGroupLayout(summaries, [statut, client, date], new Set([path('s3', 'c7'), 's11']));
+    const built = performance.now() - started;
+    expect(layout.rowCount).toBe(1_020_000 - 1700 - 51_000);
+
+    started = performance.now();
+    let rows = 0;
+    for (let turn = 0; turn < 20_000; turn++) {
+      const start = (turn * 7919) % (layout.count - 40);
+      for (let index = start; index < start + 30; index++) {
+        rows += layout.itemAt(index)?.kind === 'row' ? 1 : 0;
+      }
+      layout.serverRange(start, start + 30);
+      layout.openHeaders(start);
+    }
+    const read = performance.now() - started;
+    // Le builder Angular masque `console` : la mesure passe par la sortie du processus.
+    (globalThis as {process?: {stdout?: {write(text: string): void}}}).process?.stdout?.write(`[perf] regroupement par blocs, 60 620 groupes : disposition ${built.toFixed(0)} ms ; 20 000 zones de 30 lignes lues en ${read.toFixed(0)} ms
+`);
+    expect(rows).toBeGreaterThan(0);
+    // Larges marges : une machine chargée ne doit pas faire échouer le test. Une disposition par repli, une zone par image.
+    expect(built).toBeLessThan(400);
+    expect(read / 20_000).toBeLessThan(0.5);
   });
 });

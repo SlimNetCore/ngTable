@@ -114,6 +114,25 @@ test('défilement continu : en-têtes de groupe placés d’après les résumés
   const [lastBox, wrapBox] = [await last.boundingBox(), await wrap.boundingBox()];
   expect(lastBox!.y + lastBox!.height).toBeLessThanOrEqual(wrapBox!.y + wrapBox!.height + 2);
 
+  // En-têtes collants : en bas de liste, ceux du dernier groupe et de son sous-groupe restent sous l'en-tête de
+  // colonnes, l'un sous l'autre, avec leur libellé entier (il déborde de sa colonne sans être coupé).
+  const stuck = page.locator('ng-table tr.group-row[data-ngt-group-extra]');
+  await expect(stuck).toHaveCount(2);
+  await wrap.evaluate((element) => element.scrollIntoView({block: 'start'})); // la table entière à l'écran, pour sonder ce qui est visible
+  const head = await page.locator('ng-table thead th').first().boundingBox(); // la cellule colle, pas la section
+  // Ce sont les cellules qui collent, pas la ligne : on mesure la cellule du libellé.
+  const lead = (index: number) => stuck.nth(index).locator('td.group-cell--lead');
+  const [parentBox, childBox] = [await lead(0).boundingBox(), await lead(1).boundingBox()];
+  expect(Math.abs(parentBox!.y - (head!.y + head!.height))).toBeLessThanOrEqual(2);
+  expect(Math.abs(childBox!.y - (parentBox!.y + parentBox!.height))).toBeLessThanOrEqual(2);
+  const label = stuck.nth(0).locator('.group-count');
+  const shown = await label.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return !!top && (top === element || element.contains(top));
+  });
+  expect(shown, 'le compte du groupe collé n’est pas recouvert par la cellule voisine').toBe(true);
+
   // Replier le premier sous-groupe : son en-tête reste, ses lignes sortent du total, le suivant remonte.
   await wrap.evaluate((element) => (element.scrollTop = 0));
   const child = groups(page).nth(1);

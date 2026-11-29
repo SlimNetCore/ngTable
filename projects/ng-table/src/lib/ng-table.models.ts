@@ -49,12 +49,6 @@ export interface NgTableGroupSummary {
  * `{index: n° du bloc, size: taille du bloc}` : un backend paginé existant convient tel quel.
  */
 export interface NgTableBlockRequest<T = unknown> extends NgTableRemoteQuery {
-  /**
-   * Regroupement : `true` sur la demande qui doit rapporter les résumés de groupes (`NgTableBlockResult.groupSummaries`),
-   * c'est-à-dire la première après un changement de tri, de filtre, de niveaux ou de groupes repliés ; `false` sur les
-   * autres, pour épargner au serveur un calcul qui ne dépend pas du bloc. Absent sans regroupement.
-   */
-  groupSummariesNeeded?: boolean;
   /** Première ligne demandée (incluse). */
   startRow: number;
   /** Dernière ligne demandée (exclue). */
@@ -201,6 +195,14 @@ export interface NgTableRemoteQuery {
    * (`["VALIDEE"]` : tout le groupe ; `["VALIDEE", "true"]` : ce seul sous-groupe). Présent seulement avec `groupLevels`.
    */
   collapsedGroupPaths?: string[][];
+  /**
+   * Regroupement : faut-il renvoyer les résumés de groupes ? `true` quand le tri, les filtres, la recherche ou les
+   * niveaux ont changé, ou qu'un groupe déplié attend ses sous-groupes. `false` quand ceux que la table a en main
+   * restent valables (changement de page, bloc suivant en défilement continu, repli d'un groupe) : le serveur peut
+   * alors s'épargner ce calcul, et vous gardez les résumés précédents au lieu de les remplacer. Absent sans
+   * regroupement. Un serveur qui l'ignore et renvoie toujours les résumés reste correct.
+   */
+  groupSummariesNeeded?: boolean;
   /** Filtre avancé (conditions ET / OU, voir `[advancedFilter]`) ; absent s'il n'y en a pas. À appliquer en plus de `filters`. */
   advancedFilter?: NgTableFilterGroup | null;
 }

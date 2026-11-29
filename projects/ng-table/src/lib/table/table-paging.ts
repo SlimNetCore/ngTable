@@ -93,7 +93,8 @@ export class TablePaging<T> {
     this.table.pageSize.set(event.pageSize);
     this.table.pageIndex.set(event.pageIndex);
     if (this.table.dataMode() === 'remote') {
-      this.table.query.emitRemoteQuery(this.table.query.buildRemoteQuery(event.pageIndex, event.pageSize));
+      // Changer de page ne change pas les groupes : le serveur n'a pas à refaire leurs résumés.
+      this.table.query.emitRemoteQuery(this.table.query.buildRemoteQuery(event.pageIndex, event.pageSize, false));
     }
   }
 
