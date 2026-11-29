@@ -9,6 +9,7 @@ import {
   NgTableFilterGroup,
   NgTableRemoteDatasource,
 } from '@sbourahla/ng-table';
+import {CommandeFicheComponent} from './commande-fiche.component';
 import {CLIENTS, Commande, generateCommandes, STATUT_LABELS} from './demo-data';
 
 type CommandeMiseEnForme = Commande & {avancement: number; note: number; marge: number};
@@ -28,7 +29,7 @@ const TOTAL_SERVEUR = 1_000_000;
  */
 @Component({
   selector: 'app-whats-new-demo',
-  imports: [NgTableComponent, NgTableFilterBuilderComponent],
+  imports: [NgTableComponent, NgTableFilterBuilderComponent, CommandeFicheComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -113,7 +114,7 @@ const TOTAL_SERVEUR = 1_000_000;
       <h2>Nouveau en 6.1 : le détail d'une ligne dans un panneau latéral</h2>
       <p class="try">
         <b>À essayer</b>
-        Ouvrez une ligne par son chevron : son détail s'affiche à droite, et la ligne est repérée dans la grille. Les flèches
+        Ouvrez une ligne par son chevron : sa fiche (suivi, articles, activité) s'affiche à droite, et la ligne est repérée dans la grille. Les flèches
         du panneau passent à la ligne précédente ou suivante, <b>y compris d'une page à l'autre</b> ; le compteur donne la
         position. Tirez le bord gauche du panneau pour l'élargir, ou agrandissez-le : il recouvre alors la grille. Échap le ferme.
       </p>
@@ -138,11 +139,7 @@ const TOTAL_SERVEUR = 1_000_000;
         [rows]="panneauRows"
       />
       <ng-template #ficheTpl let-commande>
-        <div class="detail">
-          <b>{{ commande.reference }}</b> — {{ commande.client }}<br/>
-          Montant : {{ commande.montant }} € · Statut : {{ statut(commande) }}<br/>
-          {{ commande.description }}
-        </div>
+        <app-commande-fiche [commande]="commande" [encadree]="!panneau()"/>
       </ng-template>
       <pre class="demo-code" tabindex="0">{{ panneauCode }}</pre>
     </div>
@@ -415,10 +412,6 @@ export class WhatsNewDemoComponent {
     {id: 'statut', header: 'Statut', valueAccessor: (c) => STATUT_LABELS[c.statut], sortable: true},
     {id: 'montant', header: 'Montant (€)', valueAccessor: (c) => c.montant, sortable: true, numberFormat: true},
   ];
-
-  protected statut(commande: Commande): string {
-    return STATUT_LABELS[commande.statut];
-  }
 
   protected readonly panneauCode = `<ng-table
   [rows]="rows" [columns]="columns" [paginator]="true"

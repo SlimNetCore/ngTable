@@ -1,5 +1,6 @@
 import {ChangeDetectionStrategy, Component, computed, effect, signal} from '@angular/core';
 import {NG_TABLE_TOKENS, NgTableColumn, NgTableComponent, NgTableToken} from '@sbourahla/ng-table';
+import {CommandeFicheComponent} from './commande-fiche.component';
 import {Commande, generateCommandes, STATUT_LABELS} from './demo-data';
 import {contrast, parseTokenCss, toHex, withAlpha} from './theme-colors';
 
@@ -71,7 +72,7 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
  */
 @Component({
   selector: 'app-theme-demo',
-  imports: [NgTableComponent],
+  imports: [NgTableComponent, CommandeFicheComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -105,209 +106,6 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
         position: static;
         max-height: none;
       }
-    }
-
-    /* Détail d'une commande, montré sous la ligne ou dans le panneau : il n'emploie que les jetons du thème, pour que
-       chaque réglage du bac à sable s'y voie. */
-    .fiche {
-      display: grid;
-      gap: 18px;
-      color: var(--ngt-text, #14212b);
-      font-size: 0.875rem;
-    }
-
-    /* Sous la ligne, le détail occupe toute la largeur de la table : on lui donne des marges, une largeur de lecture
-       et un cadre, au lieu de le laisser collé aux bords. Dans le panneau, c'est le panneau qui donne les marges. */
-    .fiche--ligne {
-      max-width: 920px;
-      margin: 16px 24px 20px 56px;
-      padding: 20px 24px;
-      border: 1px solid var(--ngt-border, rgba(20, 33, 43, 0.09));
-      border-radius: var(--ngt-radius-card, 10px);
-      background: var(--ngt-surface, #ffffff);
-    }
-
-    @media (max-width: 700px) {
-      .fiche--ligne {
-        margin: 12px;
-        padding: 16px;
-      }
-    }
-
-    .fiche--ligne .fiche__chiffre {
-      background: var(--ngt-surface-alt, #f8fafc);
-    }
-
-    .fiche__tete {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .fiche__avatar {
-      display: inline-flex;
-      flex: 0 0 auto;
-      align-items: center;
-      justify-content: center;
-      width: 44px;
-      height: 44px;
-      border-radius: 50%;
-      background: var(--ngt-primary-soft, rgba(47, 111, 168, 0.14));
-      color: var(--ngt-primary, #2f6fa8);
-      font-weight: 700;
-    }
-
-    .fiche__titre {
-      margin: 0;
-      font-size: 1rem;
-      font-weight: 700;
-    }
-
-    .fiche__sous-titre {
-      margin: 2px 0 0;
-      color: var(--ngt-text-muted, #4f6573);
-    }
-
-    .fiche__statut {
-      margin-inline-start: auto;
-      padding: 3px 10px;
-      border: 1px solid var(--ngt-border-strong, rgba(20, 33, 43, 0.2));
-      border-radius: 999px;
-      background: var(--ngt-surface-soft, #f1f5f9);
-      font-size: 0.75rem;
-      font-weight: 600;
-      white-space: nowrap;
-    }
-
-    .fiche__statut[data-statut='EXPEDIEE'] {
-      border-color: var(--ngt-success, #1f7a4d);
-      color: var(--ngt-success, #1f7a4d);
-    }
-
-    .fiche__statut[data-statut='ANNULEE'] {
-      border-color: var(--ngt-danger, #b3261e);
-      color: var(--ngt-danger, #b3261e);
-    }
-
-    .fiche__statut[data-statut='VALIDEE'] {
-      border-color: var(--ngt-primary, #2f6fa8);
-      color: var(--ngt-primary, #2f6fa8);
-    }
-
-    .fiche__chiffres {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-      gap: 12px;
-      margin: 0;
-    }
-
-    .fiche__chiffre {
-      padding: 10px 12px;
-      border: 1px solid var(--ngt-border, rgba(20, 33, 43, 0.09));
-      border-radius: var(--ngt-radius-card, 10px);
-      background: var(--ngt-surface, #ffffff);
-    }
-
-    .fiche__chiffre dt {
-      color: var(--ngt-text-muted, #4f6573);
-      font-size: 0.75rem;
-    }
-
-    .fiche__chiffre dd {
-      margin: 2px 0 0;
-      font-size: 1.0625rem;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .fiche__section {
-      margin: 0 0 8px;
-      color: var(--ngt-text-muted, #4f6573);
-      font-size: 0.75rem;
-      font-weight: 700;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-    }
-
-    .fiche__texte {
-      margin: 0;
-      line-height: 1.5;
-    }
-
-    .fiche__barres {
-      display: flex;
-      align-items: flex-end;
-      gap: 6px;
-      height: 64px;
-      padding: 8px 10px;
-      border: 1px solid var(--ngt-border, rgba(20, 33, 43, 0.09));
-      border-radius: var(--ngt-radius-card, 10px);
-      background: var(--ngt-surface-alt, #f8fafc);
-    }
-
-    .fiche__barre {
-      flex: 1;
-      min-height: 3px;
-      border-radius: 3px 3px 0 0;
-      background: var(--ngt-primary, #2f6fa8);
-    }
-
-    .fiche__etapes {
-      display: grid;
-      gap: 8px;
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-
-    .fiche__etapes li {
-      display: flex;
-      align-items: baseline;
-      gap: 8px;
-    }
-
-    .fiche__etapes li::before {
-      flex: 0 0 auto;
-      width: 8px;
-      height: 8px;
-      border: 2px solid var(--ngt-border-strong, rgba(20, 33, 43, 0.3));
-      border-radius: 50%;
-      content: '';
-    }
-
-    .fiche__etapes li[data-fait='true']::before {
-      border-color: var(--ngt-primary, #2f6fa8);
-      background: var(--ngt-primary, #2f6fa8);
-    }
-
-    .fiche__etapes time {
-      margin-inline-start: auto;
-      color: var(--ngt-text-muted, #4f6573);
-      font-size: 0.75rem;
-    }
-
-    .fiche__actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      padding-top: 4px;
-    }
-
-    .fiche__actions button {
-      min-height: 32px;
-      padding: 4px 14px;
-      border: 1px solid var(--ngt-control-border, rgba(20, 33, 43, 0.3));
-      border-radius: var(--ngt-radius-button, 6px);
-      background: var(--ngt-surface, #ffffff);
-      color: var(--ngt-text, #14212b);
-      font: inherit;
-      cursor: pointer;
-    }
-
-    .fiche__actions button.principal {
-      border-color: var(--ngt-primary, #2f6fa8);
-      background: var(--ngt-primary, #2f6fa8);
-      color: var(--ngt-on-primary, #ffffff);
     }
 
     .bar {
@@ -625,50 +423,9 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
             gauche ou agrandir. Avec « Cartes », la grille passe en cartes dès qu'il lui reste 600 px ou moins. « Retenir la
             largeur » l'écrit dans le stockage local de ce navigateur (<code>detailPanelStorageKey</code>) ; sans, rien n'est stocké.
           </p>
-          <!-- Détail riche : en-tête, chiffres, texte, tendance, étapes et actions, pour juger un thème sur autre chose
-               que des cellules. Le même gabarit sert sous la ligne et dans le panneau. -->
+          <!-- La fiche n'emploie que les jetons du thème : chaque réglage s'y voit. Encadrée sous la ligne, nue dans le panneau. -->
           <ng-template #detailTpl let-commande>
-            <article [class.fiche--ligne]="detailMode() === 'row'" class="fiche">
-              <header class="fiche__tete">
-                <span aria-hidden="true" class="fiche__avatar">{{ initiales(commande.client) }}</span>
-                <div>
-                  <h3 class="fiche__titre">{{ commande.reference }}</h3>
-                  <p class="fiche__sous-titre">{{ commande.client }}</p>
-                </div>
-                <span [attr.data-statut]="commande.statut" class="fiche__statut">{{ libelleStatut(commande) }}</span>
-              </header>
-              <dl class="fiche__chiffres">
-                <div class="fiche__chiffre"><dt>Montant HT</dt><dd>{{ euros(commande.montant) }}</dd></div>
-                <div class="fiche__chiffre"><dt>Montant TTC</dt><dd>{{ euros(commande.montant * 1.2) }}</dd></div>
-                <div class="fiche__chiffre"><dt>Commandée le</dt><dd>{{ jour(commande.dateCommande) }}</dd></div>
-                <div class="fiche__chiffre"><dt>Priorité</dt><dd>{{ commande.urgent ? 'Urgente' : 'Normale' }}</dd></div>
-              </dl>
-              <section>
-                <h4 class="fiche__section">Description</h4>
-                <p class="fiche__texte">{{ commande.description }}</p>
-              </section>
-              <section>
-                <h4 class="fiche__section">Activité des six derniers mois</h4>
-                <div [attr.aria-label]="'Activité : ' + (commande.tendance ?? []).join(', ')" class="fiche__barres" role="img">
-                  @for (hauteur of barres(commande); track $index) {
-                    <span [style.height.%]="hauteur" class="fiche__barre"></span>
-                  }
-                </div>
-              </section>
-              <section>
-                <h4 class="fiche__section">Suivi</h4>
-                <ol class="fiche__etapes">
-                  @for (etape of etapes(commande); track etape.libelle) {
-                    <li [attr.data-fait]="etape.fait">{{ etape.libelle }}<time>{{ etape.quand }}</time></li>
-                  }
-                </ol>
-              </section>
-              <footer class="fiche__actions">
-                <button class="principal" type="button">Ouvrir la commande</button>
-                <button type="button">Télécharger le bon</button>
-                <button type="button">Contacter le client</button>
-              </footer>
-            </article>
+            <app-commande-fiche [commande]="commande" [encadree]="detailMode() === 'row'"/>
           </ng-template>
         </div>
 
@@ -779,44 +536,6 @@ export class ThemeDemoComponent {
         // stockage indisponible (navigation privée, quota) : les réglages ne sont simplement pas gardés
       }
     });
-  }
-
-  private readonly monnaie = new Intl.NumberFormat('fr-FR', {style: 'currency', currency: 'EUR'});
-  private readonly dateLongue = new Intl.DateTimeFormat('fr-FR', {day: 'numeric', month: 'long', year: 'numeric'});
-
-  protected initiales(nom: string): string {
-    return nom.split(/\s+/).filter((mot) => /^\p{L}/u.test(mot)).slice(0, 2).map((mot) => mot[0].toUpperCase()).join('');
-  }
-
-  protected libelleStatut(commande: Commande): string {
-    return STATUT_LABELS[commande.statut];
-  }
-
-  protected euros(montant: number): string {
-    return this.monnaie.format(montant);
-  }
-
-  protected jour(date: string): string {
-    return this.dateLongue.format(new Date(date));
-  }
-
-  /** Hauteurs des barres du mini-graphique, en pourcentage de la plus haute. */
-  protected barres(commande: Commande): number[] {
-    const valeurs = commande.tendance ?? [];
-    const max = Math.max(1, ...valeurs);
-    return valeurs.map((valeur) => Math.round((valeur / max) * 100));
-  }
-
-  /** Étapes du suivi, déduites du statut de la commande. */
-  protected etapes(commande: Commande): {libelle: string; quand: string; fait: boolean}[] {
-    const rang = {BROUILLON: 0, VALIDEE: 1, EXPEDIEE: 2, ANNULEE: 1}[commande.statut];
-    const debut = new Date(commande.dateCommande).getTime();
-    const dans = (jours: number): string => this.jour(new Date(debut + jours * 86_400_000).toISOString());
-    return [
-      {libelle: 'Commande saisie', quand: dans(0), fait: true},
-      {libelle: commande.statut === 'ANNULEE' ? 'Commande annulée' : 'Commande validée', quand: dans(1), fait: rang >= 1},
-      {libelle: 'Expédition', quand: dans(4), fait: rang >= 2},
-    ];
   }
 
   private defaultOf(token: NgTableToken): string {
