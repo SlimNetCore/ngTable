@@ -31,6 +31,16 @@ La réponse porte les sous-groupes de chaque groupe dans `groupSummaries[].child
 
 En défilement continu (`[remoteDatasource]`), chaque bloc est une page de ce même endpoint. La table ajoute `"groupSummariesNeeded": false` aux blocs qui n'ont pas besoin des résumés : le serveur ne fait alors aucun `GROUP BY` et renvoie `groupSummaries: null`.
 
+### Performance de la recherche globale
+
+Chercher un mot au milieu d'un texte (`LIKE '%mot%'`) ne peut pas s'appuyer sur un index ordinaire : la base lit toutes les lignes. Trois mesures dans `NgTableJpaSearch` :
+
+- **Colonnes à peu de valeurs** (`fewValues()` : ici `client` et `description`) : le serveur lit une fois leurs valeurs distinctes, garde celles qui contiennent le mot, puis cherche les lignes par `IN`. Aucun `LIKE` sur ces colonnes. Au-delà de 2 000 valeurs distinctes, la colonne retombe d'elle-même sur un `LIKE`.
+- **Total compté une fois** par recherche (filtres et mot cherché), puis gardé en mémoire avec la même règle de fraîcheur que les groupes ; une page incomplète le donne sans compter.
+- **Seule la référence** garde un `LIKE` : c'est ce qui reste de plus lent. Avec PostgreSQL, un index de trigrammes (`pg_trgm`) le rend rapide ; H2 n'en a pas.
+
+Mesuré sur 1 000 000 de commandes : première page d'une recherche 0,3 à 0,9 s (2 à 3 s avant), pages et blocs suivants 10 à 90 ms (1,2 à 1,9 s avant).
+
 ### Performance du regroupement
 
 - **Un seul `GROUP BY`** : `NgTableJpaSearch` regroupe au niveau le plus fin et obtient les niveaux supérieurs par addition (une moyenne se recompose de sa somme et de son effectif).

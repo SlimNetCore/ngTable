@@ -1473,7 +1473,7 @@ Exemple de corps envoyé (regroupement par statut, deux groupes repliés, trois 
    | `date` | `2026-03-15` | ce jour-là |
    | `range` | `2026-01-01..2026-03-31` | période, bornes incluses, une borne peut être vide |
 
-2. **Chercher** : `search` est découpé en mots. Chaque mot doit apparaître dans au moins une colonne cherchable.
+2. **Chercher** : `search` est découpé en mots. Chaque mot doit apparaître dans au moins une colonne cherchable. Un `LIKE '%mot%'` ne peut pas s'appuyer sur un index ordinaire : sur une grande table, déclarez les colonnes qui prennent peu de valeurs différentes (`fewValues()` dans l'exemple : le serveur retrouve d'abord les valeurs qui contiennent le mot, puis les lignes par `IN`), comptez le total une seule fois par recherche, et donnez un index de texte à la base pour les colonnes presque uniques (trigrammes de PostgreSQL, par exemple). `[highlightSearch]` surligne le mot dans les cellules en mode `remote` comme en local : il lit le texte saisi, pas les données.
 3. **Trier** : d'abord par `groupBy`, puis par chaque colonne de `groupLevels` s'il y en a (chacune dans le sens de son niveau de tri si elle est triée, croissant sinon), puis par les autres niveaux de `sorts`, puis par un identifiant unique. Sans ce dernier critère, deux lignes à égalité peuvent changer de page d'une requête à l'autre.
 4. **Exclure les groupes repliés** (`collapsedGroups`, ou `collapsedGroupPaths` quand il y a plusieurs niveaux : un chemin par groupe replié) de la page **et** du total : un groupe replié n'occupe aucune ligne de la pagination.
 5. **Paginer** : `page.index` (à partir de 0) et `page.size`.
@@ -1744,6 +1744,11 @@ public final class NgTableColumn {
     TEXT,
     /** {@code enum} (valeurs séparées par des virgules) ou {@code select} (une valeur). */
     ENUM,
+    /**
+     * {@code set} : tableau JSON des valeurs cochées ({@code ["Nord","Sud, Est",""]}) ; la chaîne vide désigne les valeurs
+     * vides (NULL). Une valeur peut contenir une virgule, contrairement à {@link #ENUM}.
+     */
+    SET,
     /** {@code boolean} : {@code "true"} / {@code "false"}. */
     BOOLEAN,
     /** {@code number} ({@code 42}, {@code >100}, {@code <=50}, {@code !=0}, {@code 10..50}) ou {@code numberRange} ({@code min..max}). */
@@ -1764,6 +1769,7 @@ public final class NgTableColumn {
   TextOperator textOperator = TextOperator.CONTAINS;
   boolean sortable;
   boolean searchable;
+  boolean fewValues;
   boolean groupable;
   Aggregate aggregate;
 
@@ -1801,6 +1807,18 @@ public final class NgTableColumn {
   /** Incluse dans la recherche globale ({@code column.searchable} côté Angular). */
   public NgTableColumn searchable() {
     this.searchable = true;
+    return this;
+  }
+
+  /**
+   * Colonne cherchable qui ne prend que peu de valeurs différentes (un client parmi quelques centaines, un libellé
+   * parmi dix) : la recherche globale retrouve d'abord les valeurs qui contiennent le mot, puis cherche les lignes
+   * par {@code IN}, au lieu d'appliquer un {@code LIKE '%mot%'} à chaque ligne. À ne pas mettre sur une colonne
+   * presque unique (référence, description libre).
+   */
+  public NgTableColumn fewValues() {
+    this.searchable = true;
+    this.fewValues = true;
     return this;
   }
 
@@ -1873,6 +1891,17 @@ public class NgTableJpaSearch<E> {
   private static final int MAX_CACHED_GROUPS = 50_000;
   private Duration groupCacheDuration = Duration.ofSeconds(30);
   private Supplier<Object> dataVersion;
+  private Object lastVersion;
+  private long versionReadAt;
+  /** Au-delà de ce nombre de valeurs distinctes, une colonne « à peu de valeurs » est cherchée par LIKE. */
+  private static final int MAX_SEARCH_VALUES = 2_000;
+  private final Map<TotalKey, Cached<Long>> totalCache = new LinkedHashMap<>(16, 0.75f, true) {
+    @Override
+    protected boolean removeEldestEntry(Map.Entry<TotalKey, Cached<Long>> eldest) {
+      return size() > 64;
+    }
+  };
+  private final Map<String, Cached<List<Object>>> valueCache = new LinkedHashMap<>();
   /** Arbres de groupes des dernières requêtes (le plus ancien sort au-delà de 32). */
   private final Map<GroupCacheKey, CachedGroups> groupCache = new LinkedHashMap<>(16, 0.75f, true) {
     @Override
@@ -1907,11 +1936,15 @@ public class NgTableJpaSearch<E> {
     List<NgTableColumn> groups = groupColumns(query);
 
     if (groups.isEmpty()) {
+      long offset = (long) page.index() * page.size();
       List<E> rows = rowsQuery(query, groups, true)
-          .setFirstResult(page.index() * page.size())
+          .setFirstResult((int) offset)
           .setMaxResults(page.size())
           .getResultList();
-      return new NgTable.Result<>(rows, count(query, groups, true), null);
+      // Page incomplète : le total se déduit, sans compter. Sinon il est compté une fois par requête (filtres et
+      // recherche) et gardé : changer de page, de bloc ou de tri ne recompte pas.
+      boolean lastPage = rows.size() < page.size() && (!rows.isEmpty() || offset == 0);
+      return new NgTable.Result<>(rows, lastPage ? offset + rows.size() : total(query), null);
     }
 
     // 1. Les groupes : l'arbre complet (tous les niveaux, repliés compris), calculé par UN seul GROUP BY et gardé
@@ -1969,6 +2002,70 @@ public class NgTableJpaSearch<E> {
     orders.add(cb.asc(root.get(idAttribute)));
     cq.orderBy(orders);
     return em.createQuery(cq);
+  }
+
+  /** Ce qui détermine le nombre de lignes d'une requête sans regroupement : ni la page, ni le tri. */
+  private record TotalKey(Map<String, String> filters, String search) {
+  }
+
+  private record Cached<V>(V value, long expiresAt, Object version) {
+  }
+
+  /** Nombre de lignes de la requête, gardé en mémoire comme l'arbre des groupes (même durée, même version des données). */
+  private long total(NgTable.Query query) {
+    return cached(totalCache, new TotalKey(Map.copyOf(query.filters()), query.search()), () -> count(query, List.of(), false));
+  }
+
+  /** Valeur gardée tant que sa durée court et que la version des données n'a pas changé ; recalculée sinon. */
+  private <K, V> V cached(Map<K, Cached<V>> cache, K key, Supplier<V> compute) {
+    long now = System.nanoTime();
+    Object version = currentVersion();
+    synchronized (cache) {
+      Cached<V> hit = cache.get(key);
+      if (hit != null && hit.expiresAt() - now > 0 && Objects.equals(hit.version(), version)) {
+        return hit.value();
+      }
+    }
+    V value = compute.get();
+    if (!groupCacheDuration.isZero()) {
+      synchronized (cache) {
+        cache.put(key, new Cached<>(value, now + groupCacheDuration.toNanos(), version));
+      }
+    }
+    return value;
+  }
+
+  /** Version des données, relue au plus cinq fois par seconde : une recherche consulte plusieurs caches. */
+  private Object currentVersion() {
+    if (dataVersion == null) {
+      return null;
+    }
+    long now = System.nanoTime();
+    synchronized (this) {
+      if (versionReadAt == 0 || now - versionReadAt > 200_000_000L) {
+        lastVersion = dataVersion.get();
+        versionReadAt = now;
+      }
+      return lastVersion;
+    }
+  }
+
+  /**
+   * Valeurs d'une colonne « à peu de valeurs » qui contiennent le mot cherché, ou {@code null} si la colonne en
+   * prend trop pour que ce détour vaille la peine (la recherche retombe alors sur un {@code LIKE}).
+   */
+  private List<Object> matchingValues(NgTableColumn column, String term) {
+    List<Object> values = cached(valueCache, column.id, () -> {
+      CriteriaBuilder cb = em.getCriteriaBuilder();
+      CriteriaQuery<Object> cq = cb.createQuery(Object.class);
+      Root<E> root = cq.from(entity);
+      Path<Object> value = path(root, column.attribute);
+      cq.select(value).distinct(true).where(cb.isNotNull(value));
+      List<Object> distinct = em.createQuery(cq).setMaxResults(MAX_SEARCH_VALUES + 1).getResultList();
+      return distinct.size() > MAX_SEARCH_VALUES ? null : distinct;
+    });
+    return values == null ? null
+        : values.stream().filter(value -> value.toString().toLowerCase(Locale.ROOT).contains(term)).toList();
   }
 
   private long count(NgTable.Query query, List<NgTableColumn> groups, boolean excludeCollapsed) {
@@ -2083,10 +2180,22 @@ public class NgTableJpaSearch<E> {
     return this;
   }
 
-  /** Oublie les arbres de groupes gardés en mémoire : à appeler après toute écriture sur l'entité. */
+  /**
+   * Oublie ce qui est gardé en mémoire (arbres de groupes, totaux, valeurs des colonnes cherchées) : à appeler après
+   * toute écriture sur l'entité.
+   */
   public void invalidateGroups() {
     synchronized (groupCache) {
       groupCache.clear();
+    }
+    synchronized (totalCache) {
+      totalCache.clear();
+    }
+    synchronized (valueCache) {
+      valueCache.clear();
+    }
+    synchronized (this) {
+      versionReadAt = 0;
     }
   }
 
@@ -2324,9 +2433,18 @@ public class NgTableJpaSearch<E> {
     for (String term : query.search().toLowerCase(Locale.ROOT).split("\\s+")) {
       if (!term.isEmpty() && !searchable.isEmpty()) {
         String pattern = "%" + escapeLike(term) + "%";
-        predicates.add(cb.or(searchable.stream()
-            .map(c -> cb.like(cb.lower(path(root, c.attribute).as(String.class)), pattern, '\\'))
-            .toArray(Predicate[]::new)));
+        List<Predicate> anyColumn = new ArrayList<>();
+        for (NgTableColumn c : searchable) {
+          Path<Object> value = path(root, c.attribute);
+          // Colonne à peu de valeurs : on sait déjà lesquelles contiennent le mot ; aucune, et elle ne peut rien trouver.
+          List<Object> matching = c.fewValues ? matchingValues(c, term) : null;
+          if (matching == null) {
+            anyColumn.add(cb.like(cb.lower(value.as(String.class)), pattern, '\\'));
+          } else if (!matching.isEmpty()) {
+            anyColumn.add(value.in(matching));
+          }
+        }
+        predicates.add(anyColumn.isEmpty() ? cb.disjunction() : cb.or(anyColumn.toArray(Predicate[]::new)));
       }
     }
 

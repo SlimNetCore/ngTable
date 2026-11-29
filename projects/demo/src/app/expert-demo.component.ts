@@ -158,6 +158,7 @@ type CellTemplate = NgTableColumn<Commande>['cellTemplate'];
           [rowKeyAccessor]="rowKey"
           [labels]="english() ? labelsEn : {}"
           [globalSearchEnabled]="true"
+          [highlightSearch]="true"
           [multiSort]="true"
           [groupingEnabled]="grouping()"
           [(groupBy)]="groupBy"
