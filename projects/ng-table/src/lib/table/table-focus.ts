@@ -1,10 +1,21 @@
 import {afterEveryRender, afterNextRender} from '@angular/core';
 import {gridCellAt} from '../grid-navigation';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableKeyboard} from './table-keyboard';
+import type {TableRowReuse} from './table-row-reuse';
+
+/** Ce que `TableFocus` lit de la table et des autres classes de `lib/table/`. */
+export type TableFocusHost<T> = Pick<
+  NgTableComponent<T>,
+  'destroyRef' | 'hostElement' | 'injector' | 'tableElement' | 'tableWrapElement'
+> & {
+  readonly keyboard: Pick<TableKeyboard<T>, 'activeGridCell' | 'announceFocusedCellAfterJump' | 'gridActive' | 'rowSlotJumpsSeen'>;
+  readonly reuse: Pick<TableRowReuse<T>, 'rowSlotJumps'>;
+};
 
 /** Conservation du focus quand l'élément focalisé disparaît ou est rendu à nouveau. */
 export class TableFocus<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableFocusHost<T>) {}
 
   private lastFocused: HTMLElement | null = null;
   private lastFocusZone = '';

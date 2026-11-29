@@ -61,7 +61,7 @@ test('Échap sur un bouton de la barre d’actions ferme sa bulle sans vider la 
 test('navigation par cellule : la cellule qui reçoit le focus n’est pas cachée sous l’en-tête collant (2.4.11)', async ({page}) => {
   await open(page, 'nouveautes');
   // Table n° 6 (poignée de recopie) : navigation par cellule active ; table n° 3 : 200 000 lignes, en-tête collant.
-  const table = page.locator('ng-table').nth(5);
+  const table = page.locator('ng-table').nth(8);
   await table.scrollIntoViewIfNeeded();
   const first = table.locator('tr.data-row').first().locator('td.cdk-column-quantite');
   await first.click();
@@ -228,7 +228,7 @@ test('sans glisser : une colonne se déplace et s’ajuste depuis le menu Colonn
 
 test('sans glisser : un clic sur la poignée de recopie, puis un clic sur la dernière cellule (2.5.7)', async ({page}) => {
   await open(page, 'nouveautes');
-  const table = page.locator('ng-table').nth(5);
+  const table = page.locator('ng-table').nth(8);
   await table.scrollIntoViewIfNeeded();
   const quantity = (row: number) => table.locator('tr.data-row').nth(row).locator('td.cdk-column-quantite');
   const quantities = () => table.locator('td.cdk-column-quantite').allInnerTexts().then((texts) => texts.map((text) => text.trim()));
@@ -246,7 +246,7 @@ test('sans glisser : un clic sur la poignée de recopie, puis un clic sur la der
 
 test('F8 va à la ligne repérée suivante et l’annonce ; Maj+F8 revient à la précédente (2.1.1)', async ({page}) => {
   await open(page, 'nouveautes');
-  const table = page.locator('ng-table').nth(4);
+  const table = page.locator('ng-table').nth(7);
   await table.scrollIntoViewIfNeeded();
   await table.locator('tr.data-row:not([data-ngt-pin]) td.cdk-column-reference').first().click();
   const amount = async () => Number((await table.locator('tr.data-row[data-ngt-located] td.cdk-column-montant').innerText()).trim());
@@ -312,7 +312,7 @@ test('ligne déplacée au clavier : le focus suit la poignée de la ligne (2.4.3
 
 test('défilement virtuel : Ctrl+Fin va à la dernière ligne de la liste, Ctrl+Début à la première (2.1.1)', async ({page}) => {
   await open(page, 'nouveautes');
-  const table = page.locator('ng-table').nth(4);
+  const table = page.locator('ng-table').nth(7);
   await table.scrollIntoViewIfNeeded();
   await table.locator('tr.data-row:not([data-ngt-pin]) td.cdk-column-reference').first().click();
   const total = Number(await table.locator('table').getAttribute('aria-rowcount'));
@@ -434,4 +434,49 @@ test('texte tronqué : la bulle s’ouvre quand l’en-tête reçoit le focus au
   await page.keyboard.press('Escape');
   await expect(bubble).toHaveCount(0);
   await expect(button).toBeFocused();
+});
+
+test('panneau de détail : Flèche bas et Flèche haut changent de ligne, le panneau suit et dit la position (2.1.1, 4.1.3)', async ({page}) => {
+  await open(page, 'nouveautes');
+  const table = page.locator('ng-table').first();
+  const reference = (index: number) => table.locator('tr.data-row').nth(index).locator('td.cdk-column-reference');
+  const panel = table.locator('.ngt-detail-panel');
+  await table.locator('.ngt-detail-toggle').first().click();
+  await expect(panel.locator('.titre')).toHaveText('CMD-000001');
+  await reference(0).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(reference(1)).toBeFocused();
+  await expect(panel.locator('.titre')).toHaveText('CMD-000002');
+  // La position est dans une région polie : un lecteur d'écran l'annonce à chaque changement de ligne.
+  await expect(panel.locator('.ngt-detail-panel__position-spoken')).toHaveAttribute('aria-live', 'polite');
+  await expect(panel.locator('.ngt-detail-panel__position-spoken')).toHaveText('Ligne 2 sur 45');
+  await expect(panel.locator('.ngt-detail-panel__position')).toHaveText('Ligne 2 / 45');
+  await page.keyboard.press('ArrowUp');
+  await expect(panel.locator('.titre')).toHaveText('CMD-000001');
+  // Échap, depuis le panneau, le ferme.
+  await panel.locator('.ngt-detail-panel__button--close').focus();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+});
+
+test('panneau de détail : au bout de la page, Flèche bas passe à la page suivante, y pose le focus et l’annonce (2.1.1, 4.1.3)', async ({page}) => {
+  await open(page, 'nouveautes');
+  const table = page.locator('ng-table').first();
+  const reference = (index: number) => table.locator('tr.data-row').nth(index).locator('td.cdk-column-reference');
+  const panel = table.locator('.ngt-detail-panel');
+  await table.locator('.ngt-detail-toggle').first().click();
+  await reference(0).focus();
+  for (let step = 0; step < 9; step++) {
+    await page.keyboard.press('ArrowDown');
+  }
+  await expect(panel.locator('.titre')).toHaveText('CMD-000010');
+  await page.keyboard.press('ArrowDown'); // dernière ligne de la page : on change de page
+  await expect(panel.locator('.titre')).toHaveText('CMD-000011');
+  await expect(reference(0)).toBeFocused();
+  await expect(reference(0)).toHaveText('CMD-000011');
+  await expect(table.locator('.ngt-live-region')).toContainText('Page 2 sur 5');
+  await page.keyboard.press('ArrowUp'); // première ligne : retour à la page précédente, sur sa dernière ligne
+  await expect(panel.locator('.titre')).toHaveText('CMD-000010');
+  await expect(reference(9)).toBeFocused();
+  await expect(table.locator('.ngt-live-region')).toContainText('Page 1 sur 5');
 });

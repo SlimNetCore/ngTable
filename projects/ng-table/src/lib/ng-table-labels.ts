@@ -30,6 +30,8 @@ export interface NgTableLabels {
   noData: string;
   /** Liste vide à cause des filtres ou de la recherche (un bouton propose de les réinitialiser). */
   noDataFiltered: string;
+  /** Sous `noDataFiltered` : ce que l'utilisateur peut faire. */
+  noDataFilteredHint: string;
   /** Nom accessible d'une note en étoiles (`cell: {type: 'rating'}`) ; `{value}` et `{max}`. */
   ratingLabel: string;
   /** Constructeur de filtres avancés (`ng-table-filter-builder`). */
@@ -136,6 +138,8 @@ export interface NgTableLabels {
   groupButton: string;
   /** Entrée « aucun regroupement » du menu « Grouper ». */
   groupNone: string;
+  /** Menu « Grouper » : dit après le nom d'une colonne cochée, pour les lecteurs d'écran. `{level}` : son niveau (1, 2…). */
+  groupLevelSpoken: string;
   /** Nombre de lignes d'un groupe ; `{count}`. */
   groupCount: string;
   /** Libellé d'un groupe dont la valeur est vide. */
@@ -208,6 +212,19 @@ export interface NgTableLabels {
   /** Bouton natif du master/detail. */
   detailExpand: string;
   detailCollapse: string;
+  /** Détail en panneau (`[detailRowMode]="'panel'"`) : titre et nom accessible du panneau. */
+  detailPanelTitle: string;
+  detailPanelClose: string;
+  detailPanelPrevious: string;
+  detailPanelNext: string;
+  /** Position de la ligne montrée ; `{index}` (à partir de 1) et `{total}`. */
+  detailPanelPosition: string;
+  /** La même position, dite par un lecteur d'écran (sans barre oblique) ; `{index}` et `{total}`. */
+  detailPanelPositionSpoken: string;
+  detailPanelMaximize: string;
+  detailPanelRestore: string;
+  /** Nom accessible du bord du panneau, que l'on tire pour le redimensionner. */
+  detailPanelResize: string;
   /** En-tête (lu par les lecteurs d'écran) de la colonne du bouton de détail. */
   detailColumn: string;
   /** Paginateur intégré. `{from}`, `{to}` et `{total}` sont remplacés. */
@@ -221,6 +238,9 @@ export interface NgTableLabels {
   paginatorRangeEmpty: string;
   /** Glisser-déposer de lignes. `{position}` = nouvelle position (à partir de 1). */
   rowDragHandle: string;
+  /** Poignée inactive : pourquoi la ligne ne peut pas être déplacée (liste regroupée, liste triée). */
+  rowDragBlockedGrouped: string;
+  rowDragBlockedSorted: string;
   announceRowMoved: string;
   /** Déplacer et ajuster sans glisser (menu Colonnes, poignées) ; `{column}` et `{position}` sont remplacés. */
   moveColumnEarlier: string;
@@ -240,7 +260,12 @@ export interface NgTableLabels {
   announceViewSaved: string;
   announceViewDeleted: string;
   announceAllCollapsed: string;
+  /** Annonce après un changement de page fait au clavier depuis la grille ; `{page}` et `{total}`. */
+  announcePageChanged: string;
   announceAllExpanded: string;
+  /** Annoncé quand un groupe de lignes est replié ou déplié. `{group}` : son nom (« Statut : Livrée »). */
+  announceGroupCollapsed: string;
+  announceGroupExpanded: string;
   /** Textes de `<ng-table-pivot>` (son entrée `[labels]` reste prioritaire). */
   pivotFields: string;
   pivotRows: string;
@@ -293,6 +318,7 @@ export const NG_TABLE_DEFAULT_LABELS: NgTableLabels = {
   search: 'Rechercher',
   noData: 'Aucune donnée',
   noDataFiltered: 'Aucune ligne ne correspond aux filtres',
+  noDataFilteredHint: 'Modifiez ou réinitialisez les filtres pour voir des lignes.',
   ratingLabel: '{value} sur {max}',
   filterBuilderLabel: 'Filtre avancé',
   filterBuilderAll: 'Toutes les conditions (ET)',
@@ -355,6 +381,7 @@ export const NG_TABLE_DEFAULT_LABELS: NgTableLabels = {
   unsetReferenceColumn: 'Ne plus fixer « {column} » à gauche',
   groupButton: 'Grouper',
   groupNone: 'Aucun regroupement',
+  groupLevelSpoken: 'niveau {level}',
   groupCount: '{count} ligne(s)',
   groupEmpty: '(vide)',
   groupPanelLabel: 'Regroupement des lignes',
@@ -409,6 +436,15 @@ export const NG_TABLE_DEFAULT_LABELS: NgTableLabels = {
   treeCollapse: 'Replier',
   detailExpand: 'Afficher le détail',
   detailCollapse: 'Masquer le détail',
+  detailPanelTitle: 'Détail',
+  detailPanelClose: 'Fermer le détail',
+  detailPanelPrevious: 'Ligne précédente',
+  detailPanelNext: 'Ligne suivante',
+  detailPanelPosition: 'Ligne {index} / {total}',
+  detailPanelPositionSpoken: 'Ligne {index} sur {total}',
+  detailPanelMaximize: 'Agrandir le détail',
+  detailPanelRestore: 'Réduire le détail',
+  detailPanelResize: 'Largeur du panneau de détail',
   detailColumn: 'Détail',
   paginatorLabel: 'Pagination',
   paginatorItemsPerPage: 'Éléments par page',
@@ -419,6 +455,8 @@ export const NG_TABLE_DEFAULT_LABELS: NgTableLabels = {
   paginatorRange: '{from} – {to} sur {total}',
   paginatorRangeEmpty: '0 sur {total}',
   rowDragHandle: 'Déplacer la ligne (Alt + flèches haut / bas)',
+  rowDragBlockedGrouped: 'Déplacement indisponible : la liste est regroupée',
+  rowDragBlockedSorted: 'Déplacement indisponible : la liste est triée',
   announceRowMoved: 'Ligne déplacée en position {position}',
   moveColumnEarlier: 'Déplacer « {column} » vers le début',
   moveColumnLater: 'Déplacer « {column} » vers la fin',
@@ -434,7 +472,10 @@ export const NG_TABLE_DEFAULT_LABELS: NgTableLabels = {
   announceViewSaved: 'Vue « {name} » enregistrée',
   announceViewDeleted: 'Vue « {name} » supprimée',
   announceAllCollapsed: 'Tout est replié',
+  announcePageChanged: 'Page {page} sur {total}',
   announceAllExpanded: 'Tout est déplié',
+  announceGroupCollapsed: 'Groupe {group} replié',
+  announceGroupExpanded: 'Groupe {group} déplié',
   pivotFields: 'Champs',
   pivotRows: 'Lignes',
   pivotColumns: 'Colonnes',
@@ -493,6 +534,7 @@ export const NG_TABLE_LABELS_EN: NgTableLabels = {
   search: 'Search',
   noData: 'No data',
   noDataFiltered: 'No rows match the filters',
+  noDataFilteredHint: 'Change or reset the filters to see rows.',
   ratingLabel: '{value} out of {max}',
   filterBuilderLabel: 'Advanced filter',
   filterBuilderAll: 'All conditions (AND)',
@@ -555,6 +597,7 @@ export const NG_TABLE_LABELS_EN: NgTableLabels = {
   unsetReferenceColumn: 'Unpin "{column}"',
   groupButton: 'Group',
   groupNone: 'No grouping',
+  groupLevelSpoken: 'level {level}',
   groupCount: '{count} row(s)',
   groupEmpty: '(empty)',
   groupPanelLabel: 'Row grouping',
@@ -609,6 +652,15 @@ export const NG_TABLE_LABELS_EN: NgTableLabels = {
   treeCollapse: 'Collapse',
   detailExpand: 'Show details',
   detailCollapse: 'Hide details',
+  detailPanelTitle: 'Details',
+  detailPanelClose: 'Close details',
+  detailPanelPrevious: 'Previous row',
+  detailPanelNext: 'Next row',
+  detailPanelPosition: 'Row {index} / {total}',
+  detailPanelPositionSpoken: 'Row {index} of {total}',
+  detailPanelMaximize: 'Maximize details',
+  detailPanelRestore: 'Restore details',
+  detailPanelResize: 'Details panel width',
   detailColumn: 'Details',
   paginatorLabel: 'Pagination',
   paginatorItemsPerPage: 'Items per page',
@@ -619,6 +671,8 @@ export const NG_TABLE_LABELS_EN: NgTableLabels = {
   paginatorRange: '{from} – {to} of {total}',
   paginatorRangeEmpty: '0 of {total}',
   rowDragHandle: 'Move row (Alt + up / down arrows)',
+  rowDragBlockedGrouped: 'Moving is unavailable: the list is grouped',
+  rowDragBlockedSorted: 'Moving is unavailable: the list is sorted',
   announceRowMoved: 'Row moved to position {position}',
   moveColumnEarlier: 'Move "{column}" towards the start',
   moveColumnLater: 'Move "{column}" towards the end',
@@ -634,7 +688,10 @@ export const NG_TABLE_LABELS_EN: NgTableLabels = {
   announceViewSaved: 'View "{name}" saved',
   announceViewDeleted: 'View "{name}" deleted',
   announceAllCollapsed: 'All collapsed',
+  announcePageChanged: 'Page {page} of {total}',
   announceAllExpanded: 'All expanded',
+  announceGroupCollapsed: 'Group {group} collapsed',
+  announceGroupExpanded: 'Group {group} expanded',
   pivotFields: 'Fields',
   pivotRows: 'Rows',
   pivotColumns: 'Columns',

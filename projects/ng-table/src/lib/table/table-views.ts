@@ -12,10 +12,37 @@ import {downloadFile} from '../export-writers';
 import type {NgTableView, NgTableViewsStore, NgTableViewState} from '../ng-table.models';
 import {GLOBAL_SEARCH_KEY} from './internals';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableColumnLayout} from './table-column-layout';
+import type {TableFiltering} from './table-filtering';
+import type {TableGrouping} from './table-grouping';
+import type {TablePaging} from './table-paging';
+import type {TableQueryState} from './table-query-state';
+import type {TableSorting} from './table-sorting';
+
+/** Ce que `TableViews` lit de la table et des autres classes de `lib/table/`. */
+export type TableViewsHost<T> = Pick<
+  NgTableComponent<T>,
+  'advancedFilter' | 'announce' | 'dataMode' | 'effectiveLabels' | 'filtersChange' | 'globalSearchChange' | 'groupBy' | 'groupLevels' |
+  'pageIndex' | 'pageSize' | 'referenceColumn' | 'viewActivated' | 'viewPaginationRestore' | 'viewsEnabled' | 'viewsImported' |
+  'viewsStorageKey' | 'viewsStore' | 'viewsStoreChange'
+> & {
+  readonly columnLayout: Pick<
+    TableColumnLayout<T>,
+    'columnWidths' | 'effectiveColumnOrder' | 'effectiveColumnVisibility' | 'internalColumnOrder' | 'internalColumnVisibility'
+  >;
+  readonly filtering: Pick<
+    TableFiltering<T>,
+    'bumpFilterEpoch' | 'columnFilters' | 'globalSearchDraft' | 'globalSearchTerm' | 'setAdvancedFilterSilently'
+  >;
+  readonly grouping: Pick<TableGrouping<T>, 'groupColumns'>;
+  readonly paging: Pick<TablePaging<T>, 'pagingActive'>;
+  readonly query: Pick<TableQueryState<T>, 'buildRemoteQuery' | 'emitRemoteQuery' | 'onQueryStateChanged'>;
+  readonly sorting: Pick<TableSorting<T>, 'sortState' | 'sortStates'>;
+};
 
 /** Vues enregistrées : création, application, import et export. */
 export class TableViews<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableViewsHost<T>) {}
 
   /** Voir `NgTableComponent.viewsList`. */
   readonly viewsList = computed(() => this.effectiveViewsStore().views);

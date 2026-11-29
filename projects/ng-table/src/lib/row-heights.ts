@@ -123,6 +123,57 @@ export function computeVariableLayout(
   return {start, end, top: heights.offsetOf(start), bottom: Math.max(0, total - heights.offsetOf(end))};
 }
 
+/** La liste dépasse la hauteur maximale de défilement : sa barre est comprimée. */
+export function isScrollCompressed(heights: HeightIndex, maxHeight = MAX_SCROLL_HEIGHT): boolean {
+  return heights.total > maxHeight || heights.count * heights.defaultHeight > maxHeight;
+}
+
+/**
+ * Tranche rendue et espacements d'une liste à barre comprimée, à partir de deux positions : `trueTop`, la distance
+ * réelle parcourue dans la liste (en pixels de lignes, détails dépliés compris), et `scrollTop`, la position de la
+ * barre du navigateur. La tranche est choisie d'après la première ; les espacements la placent sous la seconde, pour
+ * que la ligne réellement en haut de la liste apparaisse en haut de la zone. La hauteur totale reste `maxHeight`.
+ *
+ * Séparer les deux positions permet à la molette d'avancer pixel pour pixel dans une liste d'un million de lignes
+ * (et de parcourir un détail déplié en entier), pendant que la barre, elle, reste une position proportionnelle.
+ */
+export function computeCompressedLayout(
+  heights: HeightIndex,
+  trueTop: number,
+  scrollTop: number,
+  viewportHeight: number,
+  overscan = VIRTUAL_OVERSCAN,
+  maxHeight = MAX_SCROLL_HEIGHT,
+): VirtualLayout {
+  const viewport = viewportHeight > 0 ? viewportHeight : 800;
+  const position = Math.max(0, Math.min(trueTop, heights.total - viewport));
+  const first = heights.indexAt(position);
+  const last = heights.indexAt(position + viewport);
+  const start = Math.max(0, first - overscan);
+  const end = Math.min(heights.count, last + 1 + overscan);
+  // Part de la tranche qui dépasse au-dessus de la zone : l'espacement du haut s'arrête là où elle commence.
+  const lead = position - heights.offsetOf(start);
+  const top = Math.max(0, Math.max(0, scrollTop) - lead);
+  const bottom = Math.max(0, maxHeight - top - (heights.offsetOf(end) - heights.offsetOf(start)));
+  return {start, end, top, bottom};
+}
+
+/**
+ * Barre comprimée : distance réelle dans la liste qui correspond à la position `scrollTop` de la barre (règle de
+ * trois entre les deux courses), et l'inverse.
+ */
+export function compressedTrueTop(heights: HeightIndex, scrollTop: number, viewportHeight: number, maxHeight = MAX_SCROLL_HEIGHT): number {
+  const viewport = viewportHeight > 0 ? viewportHeight : 800;
+  const travel = Math.max(1, maxHeight - viewport);
+  return (Math.max(0, Math.min(scrollTop, travel)) / travel) * Math.max(0, heights.total - viewport);
+}
+
+export function compressedScrollTop(heights: HeightIndex, trueTop: number, viewportHeight: number, maxHeight = MAX_SCROLL_HEIGHT): number {
+  const viewport = viewportHeight > 0 ? viewportHeight : 800;
+  const trueTravel = Math.max(1, heights.total - viewport);
+  return (Math.max(0, Math.min(trueTop, trueTravel)) / trueTravel) * Math.max(0, maxHeight - viewport);
+}
+
 /** Position de défilement qui amène la ligne `index` en haut de la zone, avec les hauteurs connues ; `null` quand le calcul uniforme s'applique. */
 export function variableScrollTop(heights: HeightIndex, index: number, maxHeight = MAX_SCROLL_HEIGHT): number | null {
   if (!heights.hasDeviations || heights.total > maxHeight || heights.count * heights.defaultHeight > maxHeight) {

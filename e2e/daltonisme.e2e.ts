@@ -21,6 +21,11 @@ test('mises à jour en direct : un repère de forme accompagne la couleur de la 
       return null;
     }
     const style = getComputedStyle(cell);
+    // Le repère est porté par l'animation : à sa dernière image, la cellule a encore l'attribut mais plus le repère.
+    // On attend donc une cellule prise pendant l'animation, pas la première venue.
+    if (style.backgroundImage === 'none') {
+      return null;
+    }
     return {kind: cell.getAttribute('data-ngt-flash'), image: style.backgroundImage, color: style.backgroundColor};
   }, undefined, {timeout: 20_000, polling: 50});
   const value = (await glyph.jsonValue()) as {kind: string; image: string; color: string};

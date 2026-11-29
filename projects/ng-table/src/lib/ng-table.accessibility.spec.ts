@@ -63,7 +63,7 @@ describe('NgTableComponent : accessibilité', () => {
 
     it('panneau latéral : motif « tabs » complet (liste d’onglets seule, lien avec le contenu, flèches)', async () => {
       const {fixture, component} = await createTable({sidePanel: true});
-      component.panel.toggleSidePanel();
+      component.panel.toggle();
       await fixture.whenStable();
       const list = el(fixture).querySelector<HTMLElement>('[role="tablist"]')!;
       const tabs = () => [...list.querySelectorAll<HTMLElement>('[role="tab"]')];
@@ -193,6 +193,8 @@ describe('NgTableComponent : accessibilité', () => {
         const table = fixture.nativeElement.querySelector('table') as HTMLElement;
 
         expect(table.getAttribute('role')).toBe('grid');
+        // Une grille contient des `gridcell` : `aria-selected` n'est permis que sur elles.
+        expect(new Set(cells(fixture).flat().map((cell) => cell.getAttribute('role')))).toEqual(new Set(['gridcell']));
         const tabStops = [...table.querySelectorAll('tbody [tabindex="0"]')];
         expect(tabStops).toEqual([cells(fixture)[0][0]]);
         // Le bouton « copier » de la cellule n'est plus un arrêt de tabulation.
@@ -241,6 +243,11 @@ describe('NgTableComponent : accessibilité', () => {
 
         key(montantCell, ' ');
         expect(component.isRowSelected(ROWS[1])).toBe(true);
+      });
+
+      it('sans grille, les cellules gardent le rôle cell', async () => {
+        const {fixture} = await createTable({detailRowTemplate: null});
+        expect(new Set(cells(fixture).flat().map((cell) => cell.getAttribute('role')))).toEqual(new Set(['cell']));
       });
 
       it('sans l’option, rien ne change (lignes focusables, pas de rôle grid)', async () => {
@@ -366,8 +373,13 @@ describe('NgTableComponent : accessibilité', () => {
       await fixture.whenStable();
       expect(group().getAttribute('aria-expanded')).toBe('false');
       expect(component.grouping.collapsedGroups().size).toBe(1);
+      // Le focus ne bouge pas : l'état est dit par la région d'annonces, et porté par la cellule du nom du groupe.
+      const live = () => root.querySelector('.ngt-live-region')!.textContent!.trim();
+      expect(live()).toMatch(/^Groupe .+ replié$/);
+      expect(group().querySelector('td.group-cell--lead')?.getAttribute('aria-expanded')).toBe('false');
       press(group().querySelector('td')!, 'ArrowRight');
       await fixture.whenStable();
+      expect(live()).toMatch(/^Groupe .+ déplié$/);
       expect(group().getAttribute('aria-expanded')).toBe('true');
 
       // Depuis l'en-tête de groupe, Flèche bas atteint la première ligne de données.

@@ -1,9 +1,21 @@
 import {computed} from '@angular/core';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableColumnLayout} from './table-column-layout';
+import type {TablePaging} from './table-paging';
+import type {TableRemoteBlocks} from './table-remote-blocks';
+import type {TableViewport} from './table-viewport';
+
+/** Ce que `TableRowReuse` lit de la table et des autres classes de `lib/table/`. */
+export type TableRowReuseHost<T> = Pick<NgTableComponent<T>, 'detailRowTemplate' | 'rowReuse'> & {
+  readonly columnLayout: Pick<TableColumnLayout<T>, 'renderedColumns'>;
+  readonly paging: Pick<TablePaging<T>, 'pageItems'>;
+  readonly remote: Pick<TableRemoteBlocks<T>, 'blockCache' | 'blockMode' | 'blockVersion'>;
+  readonly viewport: Pick<TableViewport<T>, 'virtualActive' | 'virtualRange'>;
+};
 
 /** Réutilisation des lignes rendues pendant le défilement virtuel. */
 export class TableRowReuse<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableRowReuseHost<T>) {}
 
   /** La réutilisation des lignes s'applique (voir `[rowReuse]`). */
   readonly rowReuseActive = computed(() => {

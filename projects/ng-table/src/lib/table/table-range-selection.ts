@@ -18,10 +18,32 @@ import {
 import type {NgTableColumn, NgTableRangeSelection} from '../ng-table.models';
 import {toExportCell} from './internals';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableAria} from './table-aria';
+import type {TableCellEditing} from './table-cell-editing';
+import type {TableColumnLayout} from './table-column-layout';
+import type {TableFiltering} from './table-filtering';
+import type {TableKeyboard} from './table-keyboard';
+import type {TablePaging} from './table-paging';
+import type {TableSorting} from './table-sorting';
+
+/** Ce que `TableRangeSelection` lit de la table et des autres classes de `lib/table/`. */
+export type TableRangeSelectionHost<T> = Pick<
+  NgTableComponent<T>,
+  'announce' | 'dataMode' | 'editOnPaste' | 'effectiveLabels' | 'fillHandle' | 'groupBy' | 'groupLevels' | 'pageIndex' | 'pageSize' |
+  'rangeCopied' | 'rangeCopyHeaders' | 'rangePasted' | 'rangeSelection'
+> & {
+  readonly aria: Pick<TableAria<T>, 'renderedRowIndexes'>;
+  readonly cellEditing: Pick<TableCellEditing<T>, 'applyPastedValues' | 'editorKind'>;
+  readonly columnLayout: Pick<TableColumnLayout<T>, 'displayedColumnIds' | 'visibleColumns'>;
+  readonly filtering: Pick<TableFiltering<T>, 'columnFilters' | 'globalSearchTerm'>;
+  readonly keyboard: Pick<TableKeyboard<T>, 'gridActive'>;
+  readonly paging: Pick<TablePaging<T>, 'displayedRows'>;
+  readonly sorting: Pick<TableSorting<T>, 'sortStates'>;
+};
 
 /** Sélection d'une plage de cellules : souris, clavier, copier, coller, poignée de recopie. */
 export class TableRangeSelection<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableRangeSelectionHost<T>) {}
 
   private readonly visibleColumnIndexes = computed(() => new Map(this.table.columnLayout.visibleColumns().map((column, index) => [column.id, index] as const)));
   private readonly rangeAnchor = signal<CellPosition | null>(null);

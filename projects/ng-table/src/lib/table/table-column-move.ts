@@ -2,10 +2,21 @@ import {signal} from '@angular/core';
 import {draggedTableColumn, NG_TABLE_COLUMN_DRAG_TYPE} from '../column-drag';
 import type {NgTableColumn} from '../ng-table.models';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableColumnLayout} from './table-column-layout';
+import type {TableFocus} from './table-focus';
+
+/** Ce que `TableColumnMove` lit de la table et des autres classes de `lib/table/`. */
+export type TableColumnMoveHost<T> = Pick<
+  NgTableComponent<T>,
+  'announce' | 'columnOrderChange' | 'columns' | 'effectiveLabels' | 'hostElement'
+> & {
+  readonly columnLayout: Pick<TableColumnLayout<T>, 'internalColumnOrder' | 'visibleColumns'>;
+  readonly focus: Pick<TableFocus<T>, 'refocusAfterRender'>;
+};
 
 /** Déplacement de colonnes : glisser-déposer et clavier. */
 export class TableColumnMove<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableColumnMoveHost<T>) {}
 
   /** Native HTML5 drag-and-drop state for column reordering (id of the column being dragged / hovered). */
   readonly draggingColumnId = signal<string | null>(null);

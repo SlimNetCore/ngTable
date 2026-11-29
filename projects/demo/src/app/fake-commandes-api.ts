@@ -103,6 +103,14 @@ function range(value: string): [string, string] {
   return [min.trim(), max.trim()];
 }
 
+/** Résumé d'un groupe en cours de calcul (même forme que `NgTableGroupSummary`). */
+interface SummaryNode {
+  key: string;
+  count: number;
+  aggregates: {montant: number};
+  children?: SummaryNode[];
+}
+
 interface QueryResult {
   /** Index des commandes correspondantes, triés, groupes repliés exclus. */
   indices: Uint32Array;
@@ -159,7 +167,7 @@ export class FakeCommandesApi implements CommandesBackend {
   }
 
   private resolve(query: NgTableRemoteQuery): QueryResult {
-    const signature = JSON.stringify([query.filters, query.search, query.sorts ?? query.sort, query.groupBy, query.collapsedGroups]);
+    const signature = JSON.stringify([query.filters, query.search, query.sorts ?? query.sort, query.groupBy, query.groupLevels, query.collapsedGroups]);
     let result = this.cache.get(signature);
     if (!result) {
       result = this.compute(query);
@@ -174,13 +182,14 @@ export class FakeCommandesApi implements CommandesBackend {
   private compute(query: NgTableRemoteQuery): QueryResult {
     const matches = this.filter(query);
 
-    // Tri : d'abord par la colonne de regroupement (dans le sens demandé sur elle), puis par les tris.
+    // Tri : d'abord par les colonnes de regroupement, niveau après niveau (chacune dans le sens demandé sur
+    // elle, croissant sinon), puis par les autres tris.
     const requested = query.sorts?.length ? query.sorts : query.sort.columnId ? [query.sort] : [];
-    const groupBy = query.groupBy ?? null;
-    const sorts = groupBy
-      ? [requested.find((sort) => sort.columnId === groupBy) ?? {columnId: groupBy, direction: 'asc' as const},
-        ...requested.filter((sort) => sort.columnId !== groupBy)]
-      : requested;
+    const levels = query.groupBy ? [query.groupBy, ...(query.groupLevels ?? [])] : [];
+    const sorts = [
+      ...levels.map((level) => requested.find((sort) => sort.columnId === level) ?? {columnId: level, direction: 'asc' as const}),
+      ...requested.filter((sort) => !levels.includes(sort.columnId)),
+    ];
     let sorted = matches;
     if (sorts.length > 0) {
       // Clés précalculées en tableaux typés : le tri ne fait que comparer des nombres.
@@ -199,25 +208,54 @@ export class FakeCommandesApi implements CommandesBackend {
       sorted = Uint32Array.from(order, (position) => matches[position]);
     }
 
-    if (!groupBy) {
+    if (levels.length === 0) {
       return {indices: sorted, groupSummaries: null};
     }
 
-    // Résumés de TOUS les groupes (repliés compris), dans l'ordre du tri : un GROUP BY.
-    const summaries = new Map<string, { key: string; count: number; aggregates: { montant: number } }>();
-    for (const i of sorted) {
-      const key = groupKey(groupBy, i);
-      let summary = summaries.get(key);
-      if (!summary) {
-        summary = {key, count: 0, aggregates: {montant: 0}};
-        summaries.set(key, summary);
+    // Groupes repliés : un chemin par groupe, une valeur par niveau. Avec un seul niveau, la table n'envoie que
+    // `collapsedGroups` (les valeurs) ; avec plusieurs, elle ajoute `collapsedGroupPaths`.
+    const paths = query.collapsedGroupPaths ?? (query.collapsedGroups ?? []).map((key) => [key]);
+    const collapsed = new Set(paths.map((path) => JSON.stringify(path)));
+    /** Niveau du premier groupe replié sur le chemin de la ligne, ou -1 si tous ses groupes sont dépliés. */
+    const collapsedAt = (path: string[]): number => {
+      for (let depth = 0; collapsed.size > 0 && depth < path.length; depth++) {
+        if (collapsed.has(JSON.stringify(path.slice(0, depth + 1)))) {
+          return depth;
+        }
       }
-      summary.count++;
-      summary.aggregates.montant += montantOf(i);
+      return -1;
+    };
+
+    // Résumés de tous les groupes, niveau par niveau, dans l'ordre du tri : l'équivalent d'un GROUP BY par niveau.
+    // Un groupe replié garde son compte et sa somme, mais pas ses sous-groupes : la table ne les affiche pas.
+    const roots: SummaryNode[] = [];
+    const byPath = new Map<string, SummaryNode>();
+    const kept: number[] = [];
+    for (const i of sorted) {
+      const path = levels.map((level) => groupKey(level, i));
+      const stop = collapsedAt(path);
+      const lastLevel = stop === -1 ? path.length - 1 : stop;
+      let siblings = roots;
+      for (let depth = 0; depth <= lastLevel; depth++) {
+        const id = JSON.stringify(path.slice(0, depth + 1));
+        let node = byPath.get(id);
+        if (!node) {
+          node = {key: path[depth], count: 0, aggregates: {montant: 0}, ...(depth < path.length - 1 && depth !== stop ? {children: []} : {})};
+          byPath.set(id, node);
+          siblings.push(node);
+        }
+        node.count++;
+        node.aggregates.montant += montantOf(i);
+        siblings = node.children ?? [];
+      }
+      if (stop === -1) {
+        kept.push(i);
+      }
     }
-    const collapsed = new Set(query.collapsedGroups ?? []);
-    const indices = collapsed.size > 0 ? sorted.filter((i) => !collapsed.has(groupKey(groupBy, i))) : sorted;
-    return {indices, groupSummaries: [...summaries.values()]};
+    for (const node of byPath.values()) {
+      node.aggregates.montant = Math.round(node.aggregates.montant * 100) / 100;
+    }
+    return {indices: Uint32Array.from(kept), groupSummaries: roots};
   }
 
   private filter(query: NgTableRemoteQuery): Uint32Array {

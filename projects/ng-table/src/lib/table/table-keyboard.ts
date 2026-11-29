@@ -13,10 +13,46 @@ import {
 import {NgTableGroupRow} from '../row-grouping';
 import {isDataItem} from './internals';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableAria} from './table-aria';
+import type {TableCellEditing} from './table-cell-editing';
+import type {TableColumnLayout} from './table-column-layout';
+import type {TableContextMenu} from './table-context-menu';
+import type {TableData} from './table-data';
+import type {TableDetail} from './table-detail';
+import type {TableGrouping} from './table-grouping';
+import type {TableRangeSelection} from './table-range-selection';
+import type {TableRender} from './table-render';
+import type {TableRowReuse} from './table-row-reuse';
+import type {TableSelection} from './table-selection';
+import type {TableTree} from './table-tree';
+import type {TableViewport} from './table-viewport';
+
+/** Ce que `TableKeyboard` lit de la table et des autres classes de `lib/table/`. */
+export type TableKeyboardHost<T> = Pick<
+  NgTableComponent<T>,
+  'announce' | 'cellNavigation' | 'injector' | 'rangeSelection' | 'rowSelectionEnabled' | 'tableElement'
+> & {
+  readonly aria: Pick<TableAria<T>, 'headerRowCount'>;
+  readonly cellEditing: Pick<TableCellEditing<T>, 'columnOfCell' | 'hasEditableColumns' | 'redo' | 'startEdit' | 'undo'>;
+  readonly columnLayout: Pick<TableColumnLayout<T>, 'displayedColumnIds' | 'visibleColumns'>;
+  readonly data: Pick<TableData<T>, 'rowKey'>;
+  readonly detail: Pick<TableDetail<T>, 'followKeyboardRow' | 'turnPageFromKeyboard'>;
+  readonly grouping: Pick<TableGrouping<T>, 'groupsCollapsible' | 'rowsExpandable' | 'toggleGroup'>;
+  readonly range: Pick<TableRangeSelection<T>, 'moveRangeWithKeyboard'>;
+  readonly render: Pick<TableRender<T>, 'onRowClick' | 'tableRows'>;
+  readonly reuse: Pick<TableRowReuse<T>, 'rowReuseActive' | 'rowSlotJumps'>;
+  readonly rowMenu: Pick<TableContextMenu<T>, 'openRowContextMenuFromKeyboard'>;
+  readonly selection: Pick<TableSelection<T>, 'commitSelection' | 'selectedKeysSet'>;
+  readonly tree: Pick<TableTree<T>, 'active' | 'setExpanded'>;
+  readonly viewport: Pick<
+    TableViewport<T>,
+    'rowHeight' | 'scrollToIndex' | 'viewportHeight' | 'virtualActive' | 'virtualCount' | 'virtualRange'
+  >;
+};
 
 /** Navigation au clavier dans la grille : cellule active, tabindex itinérant, sauts dans la liste virtuelle. */
 export class TableKeyboard<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableKeyboardHost<T>) {}
 
   private tabStopRows = new WeakSet<Element>();
   private tabStopColumns: unknown = null;
@@ -63,7 +99,8 @@ export class TableKeyboard<T> {
     if (!this.table.viewport.virtualRange() || count === 0 || !Number.isFinite(rank) || rank <= 0) {
       return false;
     }
-    const offset = this.table.aria.headerRowCount() + 1 + this.table.grouping.stickyGroupExtras().length;
+    // Le rang ARIA d'une ligne est sa place dans la liste : les en-têtes de groupe rappelés en tête de zone ne le décalent pas.
+    const offset = this.table.aria.headerRowCount() + 1;
     const current = rank - offset;
     const target = key === 'End' ? count - 1 : key === 'Home' ? 0 : Math.min(count - 1, Math.max(0, current + (key === 'PageDown' ? GRID_PAGE_STEP : -GRID_PAGE_STEP)));
     if (target === current || table.querySelector(`tr.data-row[aria-rowindex="${target + offset}"], tr.group-row[aria-rowindex="${target + offset}"]`)) {
@@ -87,7 +124,7 @@ export class TableKeyboard<T> {
         if (!table) {
           return;
         }
-        const rank = index + this.table.aria.headerRowCount() + 1 + this.table.grouping.stickyGroupExtras().length;
+        const rank = index + this.table.aria.headerRowCount() + 1;
         const row = table.querySelector<HTMLTableRowElement>(`tr.data-row[aria-rowindex="${rank}"], tr.group-row[aria-rowindex="${rank}"]`);
         if (!row || row.cells.length === 0) {
           if (attempt < 12) {
@@ -150,10 +187,10 @@ export class TableKeyboard<T> {
     }
 
     const item = this.gridItemAt(position.row);
-    if (this.table.tree.treeActive() && event.altKey && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
+    if (this.table.tree.active() && event.altKey && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
       if (item !== undefined && !(item instanceof NgTableGroupRow)) {
         event.preventDefault();
-        this.table.tree.setTreeExpanded(item, event.key === 'ArrowRight');
+        this.table.tree.setExpanded(item, event.key === 'ArrowRight');
         return;
       }
     }
@@ -179,11 +216,24 @@ export class TableKeyboard<T> {
       event.preventDefault();
       this.focusGridCell(table, next, cell);
       this.table.range.moveRangeWithKeyboard(cell, gridCellAt(table, next), event.shiftKey);
+      // Changement de ligne : le panneau de détail, s'il est ouvert, suit la ligne où l'on arrive.
+      const reached = next.row === position.row ? undefined : this.gridItemAt(next.row);
+      if (reached !== undefined && !(reached instanceof NgTableGroupRow)) {
+        this.table.detail.followKeyboardRow(reached);
+      }
       return;
     }
 
     // Le reste ne concerne que les lignes de données.
     if (item === undefined || item instanceof NgTableGroupRow) {
+      return;
+    }
+    // Bout de la page (la flèche n'a plus de ligne où aller) : panneau de détail ouvert, on passe à la page voisine.
+    const vertical = event.key === 'ArrowDown' || event.key === 'ArrowUp';
+    if (vertical && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+      if (this.table.detail.turnPageFromKeyboard(event.key === 'ArrowDown' ? 1 : -1, position.col)) {
+        event.preventDefault();
+      }
       return;
     }
     const row = item;

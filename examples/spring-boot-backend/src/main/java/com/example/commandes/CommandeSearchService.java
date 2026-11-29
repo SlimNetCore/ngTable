@@ -48,12 +48,17 @@ public class CommandeSearchService {
     // Une entrée par colonne Angular : même id, et même type de filtre que `filter.type`.
     this.search = new NgTableJpaSearch<>(em, Commande.class, "id", List.of(
         NgTableColumn.of("reference").filter(TEXT).sortable().searchable(),
-        NgTableColumn.of("client").filter(SET).sortable().searchable().groupable(),
+        // Peu de valeurs différentes : la recherche globale les retrouve d'abord, puis cherche les lignes par IN.
+        NgTableColumn.of("client").filter(SET).sortable().fewValues().groupable(),
         NgTableColumn.of("statut").filter(ENUM).sortable().groupable(),
         NgTableColumn.of("montant").filter(NUMBER).sortable().aggregate(SUM),
         NgTableColumn.of("dateCommande").filter(DATE).sortable().groupable(),
         NgTableColumn.of("urgent").filter(BOOLEAN).sortable().groupable(),
-        NgTableColumn.of("description").searchable()));
+        NgTableColumn.of("description").fewValues()))
+        // Regroupement : l'arbre des groupes est gardé en mémoire tant que la table ne change pas. Ce compte et ce
+        // plus grand identifiant changent à chaque ajout ou suppression, d'où qu'ils viennent ; les modifications
+        // faites ici passent par update(), qui vide le cache.
+        .dataVersion(() -> List.of(em.createQuery("select count(c), max(c.id) from Commande c", Object[].class).getSingleResult()));
     // Champs du pivot : mêmes identifiants et mêmes libellés que ceux de la démo Angular.
     this.pivot = new NgTablePivotSearch<>(em, Commande.class, search, List.of(
         Dimension.of("client", "client"),
@@ -99,6 +104,8 @@ public class CommandeSearchService {
       }
       commande.setMontant(patch.montant());
     }
+    // Effectifs et sommes des groupes ont pu changer : les arbres gardés en mémoire ne valent plus.
+    search.invalidateGroups();
     return CommandeDto.from(commande);
   }
 

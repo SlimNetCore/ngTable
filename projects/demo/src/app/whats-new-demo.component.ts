@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, computed, signal, viewChild} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, signal, TemplateRef, viewChild} from '@angular/core';
 import {
   describeAdvancedFilter,
   NgTableBlockRequest,
@@ -9,6 +9,7 @@ import {
   NgTableFilterGroup,
   NgTableRemoteDatasource,
 } from '@sbourahla/ng-table';
+import {CommandeFicheComponent} from './commande-fiche.component';
 import {CLIENTS, Commande, generateCommandes, STATUT_LABELS} from './demo-data';
 
 type CommandeMiseEnForme = Commande & {avancement: number; note: number; marge: number};
@@ -28,7 +29,7 @@ const TOTAL_SERVEUR = 1_000_000;
  */
 @Component({
   selector: 'app-whats-new-demo',
-  imports: [NgTableComponent, NgTableFilterBuilderComponent],
+  imports: [NgTableComponent, NgTableFilterBuilderComponent, CommandeFicheComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -108,8 +109,102 @@ const TOTAL_SERVEUR = 1_000_000;
       Les fonctionnalités ajoutées récemment, une par section. Chaque encadré « À essayer » dit quoi faire pour la voir.
     </p>
 
-    <!-- 1 -->
+    <!-- Version 6.1 -->
     <div class="demo-card">
+      <h2>Nouveau en 6.1 : le détail d'une ligne dans un panneau latéral</h2>
+      <p class="try">
+        <b>À essayer</b>
+        Ouvrez une ligne par son chevron : sa fiche (suivi, articles, activité) s'affiche à droite, et la ligne est repérée dans la grille. Les flèches
+        du panneau passent à la ligne précédente ou suivante, <b>y compris d'une page à l'autre</b> ; le compteur donne la
+        position. Tirez le bord gauche du panneau pour l'élargir, ou agrandissez-le : il recouvre alors la grille. Échap le ferme.
+      </p>
+      <div class="actions">
+        <button (click)="panneau.set(!panneau())" [attr.aria-pressed]="panneau()" type="button">
+          Détail : {{ panneau() ? 'panneau latéral' : 'sous la ligne' }}
+        </button>
+        <button (click)="retenirLargeur.set(!retenirLargeur())" [attr.aria-pressed]="retenirLargeur()" type="button">
+          Retenir la largeur du panneau : {{ retenirLargeur() ? 'oui' : 'non' }}
+        </button>
+      </div>
+      <p class="counter">Dernier <code>(detailPanelChange)</code> : <b>{{ dernierDetail() }}</b></p>
+      <ng-table
+        (detailPanelChange)="dernierDetail.set($event.row ? $event.row.reference + ', ligne ' + ($event.index + 1) + ' sur ' + $event.total : 'panneau fermé')"
+        [ariaLabel]="'Commandes avec détail en panneau'"
+        [columns]="panneauColumns"
+        [detailPanelStorageKey]="retenirLargeur() ? 'ng-table-demo-nouveautes-panneau' : null"
+        [detailRowAccordion]="true"
+        [detailRowMode]="panneau() ? 'panel' : 'row'"
+        [detailRowTemplate]="ficheTpl"
+        [paginator]="true"
+        [rows]="panneauRows"
+      />
+      <ng-template #ficheTpl let-commande>
+        <app-commande-fiche [commande]="commande" [encadree]="!panneau()"/>
+      </ng-template>
+      <pre class="demo-code" tabindex="0">{{ panneauCode }}</pre>
+    </div>
+
+    <div class="demo-card" style="margin-top: 16px">
+      <h2>Nouveau en 6.1 : des cartes quand la grille est étroite</h2>
+      <p class="try">
+        <b>À essayer</b>
+        Rétrécissez le cadre : sous 600 px, chaque ligne devient une carte, la première colonne en titre et les autres en
+        « libellé : valeur ». La description suit le réglage de sa colonne : <b>sur une ligne</b>, elle est coupée par des points
+        de suspension et une bulle la montre en entier au survol ; <b>sur plusieurs lignes</b>, elle est lisible d'un coup.
+      </p>
+      <div class="actions">
+        <button (click)="cadreEtroit.set(!cadreEtroit())" [attr.aria-pressed]="cadreEtroit()" type="button">
+          Cadre : {{ cadreEtroit() ? 'étroit (420 px)' : 'large' }}
+        </button>
+        <button (click)="descriptionEntiere.set(!descriptionEntiere())" [attr.aria-pressed]="descriptionEntiere()" type="button">
+          Description : {{ descriptionEntiere() ? 'sur plusieurs lignes' : 'sur une ligne' }}
+        </button>
+      </div>
+      <div [style.max-width.px]="cadreEtroit() ? 420 : null">
+        <ng-table
+          [ariaLabel]="'Commandes en cartes'"
+          [columns]="cartesColumns()"
+          [mobileLayout]="'cards'"
+          [paginator]="true"
+          [rowSelectionEnabled]="true"
+          [rows]="cartesRows"
+        />
+      </div>
+      <pre class="demo-code" tabindex="0">{{ cartesCode }}</pre>
+    </div>
+
+    <div class="demo-card" style="margin-top: 16px">
+      <h2>Nouveau en 6.1 : densité aérée, actions au survol, état vide</h2>
+      <p class="try">
+        <b>À essayer</b>
+        Changez la densité. Survolez une ligne, ou entrez-y au clavier : les boutons de la colonne « Actions » n'apparaissent
+        qu'à ce moment (<code>revealOnHover</code>). Tapez <code>zzz</code> dans la recherche : l'état vide montre une icône, dit
+        pourquoi la liste est vide et propose de réinitialiser.
+      </p>
+      <div class="actions">
+        <button (click)="densite.set('compact')" [attr.aria-pressed]="densite() === 'compact'" type="button">Compacte</button>
+        <button (click)="densite.set('default')" [attr.aria-pressed]="densite() === 'default'" type="button">Normale</button>
+        <button (click)="densite.set('comfortable')" [attr.aria-pressed]="densite() === 'comfortable'" type="button">Aérée</button>
+      </div>
+      <ng-table
+        [ariaLabel]="'Commandes, densité et actions au survol'"
+        [columns]="survolColumns()"
+        [density]="densite()"
+        [globalSearchEnabled]="true"
+        [paginator]="true"
+        [rows]="survolRows"
+      />
+      <ng-template #actionsSurvol let-commande>
+        <span class="actions" style="margin: 0">
+          <button (click)="$event.stopPropagation()" [attr.aria-label]="'Ouvrir ' + commande.reference" type="button">Ouvrir</button>
+          <button (click)="$event.stopPropagation()" [attr.aria-label]="'Dupliquer ' + commande.reference" type="button">Dupliquer</button>
+        </span>
+      </ng-template>
+      <pre class="demo-code" tabindex="0">{{ survolCode }}</pre>
+    </div>
+
+    <!-- 1 -->
+    <div class="demo-card" style="margin-top: 16px">
       <h2>1. Cellules prêtes à l'emploi</h2>
       <p class="try">
         <b>À essayer</b>
@@ -306,6 +401,70 @@ const TOTAL_SERVEUR = 1_000_000;
   `,
 })
 export class WhatsNewDemoComponent {
+  // ------------------------------------------------------------------ 6.1 : détail en panneau latéral
+  protected readonly panneau = signal(true);
+  protected readonly retenirLargeur = signal(true);
+  protected readonly dernierDetail = signal('aucun encore');
+  protected readonly panneauRows = generateCommandes(45);
+  protected readonly panneauColumns: NgTableColumn<Commande>[] = [
+    {id: 'reference', header: 'Référence', valueAccessor: (c) => c.reference, sortable: true},
+    {id: 'client', header: 'Client', valueAccessor: (c) => c.client, sortable: true},
+    {id: 'statut', header: 'Statut', valueAccessor: (c) => STATUT_LABELS[c.statut], sortable: true},
+    {id: 'montant', header: 'Montant (€)', valueAccessor: (c) => c.montant, sortable: true, numberFormat: true},
+  ];
+
+  protected readonly panneauCode = `<ng-table
+  [rows]="rows" [columns]="columns" [paginator]="true"
+  [detailRowTemplate]="fiche"
+  detailRowMode="panel"                       <!-- 'row' : sous la ligne -->
+  detailPanelStorageKey="commandes-detail"    <!-- retient la largeur ; sans clé, rien n'est stocké -->
+  [(detailPanelMaximized)]="agrandi"
+  [detailPanelLoading]="chargement()"         <!-- mode distant : le panneau dit qu'il attend -->
+  (detailPanelChange)="chargerDetail($event.row)"
+/>`;
+
+  // ------------------------------------------------------------------ 6.1 : cartes
+  protected readonly cadreEtroit = signal(true);
+  protected readonly descriptionEntiere = signal(false);
+  protected readonly cartesRows = generateCommandes(30);
+  protected readonly cartesColumns = computed<NgTableColumn<Commande>[]>(() => [
+    {id: 'reference', header: 'Référence', valueAccessor: (c) => c.reference, sortable: true},
+    {id: 'client', header: 'Client', valueAccessor: (c) => c.client, sortable: true},
+    {id: 'montant', header: 'Montant (€)', valueAccessor: (c) => c.montant, sortable: true, numberFormat: true},
+    {id: 'description', header: 'Description', valueAccessor: (c) => c.description, textOverflow: this.descriptionEntiere() ? 'wrap' : 'truncate'},
+  ]);
+
+  protected readonly cartesCode = `<ng-table [rows]="rows" [columns]="columns" mobileLayout="cards" />
+
+// La description suit textOverflow, en table comme en cartes :
+{id: 'description', header: 'Description', valueAccessor: (c) => c.description, textOverflow: 'wrap'}`;
+
+  // ------------------------------------------------------------------ 6.1 : densité, actions au survol, état vide
+  protected readonly densite = signal<'default' | 'compact' | 'comfortable'>('comfortable');
+  protected readonly survolRows = generateCommandes(40);
+  private readonly actionsSurvol = viewChild<TemplateRef<unknown>>('actionsSurvol');
+  protected readonly survolColumns = computed<NgTableColumn<Commande>[]>(() => [
+    {id: 'reference', header: 'Référence', valueAccessor: (c) => c.reference, sortable: true},
+    {id: 'client', header: 'Client', valueAccessor: (c) => c.client, sortable: true},
+    {id: 'montant', header: 'Montant (€)', valueAccessor: (c) => c.montant, sortable: true, numberFormat: true},
+    {
+      id: 'actions',
+      header: 'Actions',
+      valueAccessor: () => '',
+      cellTemplate: this.actionsSurvol() as NgTableColumn<Commande>['cellTemplate'],
+      revealOnHover: true,
+      widthPx: 220,
+      searchable: false,
+    },
+  ]);
+
+  protected readonly survolCode = `<ng-table [rows]="rows" [columns]="columns" density="comfortable" [globalSearchEnabled]="true" />
+
+{id: 'actions', header: 'Actions', valueAccessor: () => '', cellTemplate: actions, revealOnHover: true}
+
+<!-- État vide sur mesure : -->
+<ng-table ... [emptyTemplate]="vide" />
+<ng-template #vide let-filtered="filtered">{{ filtered ? 'Aucun résultat' : 'Aucune commande' }}</ng-template>`;
   // ------------------------------------------------------------------ 1. cellules prêtes à l'emploi
   protected readonly formatRows: CommandeMiseEnForme[] = generateCommandes(8).map((commande, index) => ({
     ...commande,

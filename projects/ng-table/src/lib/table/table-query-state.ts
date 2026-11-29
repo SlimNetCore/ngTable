@@ -1,12 +1,40 @@
 import {effect, untracked} from '@angular/core';
 import {sanitizeFilterGroup} from '../advanced-filter';
+import {GROUP_PATH_SEPARATOR} from '../row-grouping';
 import type {NgTableQueryState, NgTableRemoteQuery} from '../ng-table.models';
 import {GLOBAL_SEARCH_KEY, GROUP_LEVELS_JOIN} from './internals';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableData} from './table-data';
+import type {TableFiltering} from './table-filtering';
+import type {TableGrouping} from './table-grouping';
+import type {TablePaging} from './table-paging';
+import type {TableRemoteBlocks} from './table-remote-blocks';
+import type {TableSorting} from './table-sorting';
+
+/** Ce que `TableQueryState` lit de la table et des autres classes de `lib/table/`. */
+export type TableQueryStateHost<T> = Pick<
+  NgTableComponent<T>,
+  'advancedFilter' | 'announce' | 'columns' | 'dataMode' | 'effectiveLabels' | 'filtersChange' | 'globalSearchChange' | 'groupBy' | 'groupSummaries' |
+  'groupLevels' | 'multiSort' | 'pageIndex' | 'pageSize' | 'paginator' | 'queryStateChange' | 'quietRepeat' | 'remoteQueryChange' |
+  'sortChange' | 'sortsChange'
+> & {
+  readonly data: Pick<TableData<T>, 'filteredSortedRows'>;
+  readonly filtering: Pick<
+    TableFiltering<T>,
+    'bumpFilterEpoch' | 'columnFilters' | 'globalSearchDraft' | 'globalSearchTerm' | 'setAdvancedFilterSilently' | 'withDefaultFilterKeys'
+  >;
+  readonly grouping: Pick<
+    TableGrouping<T>,
+    'collapsedGroups' | 'groupColumn' | 'groupColumns' | 'groupsCollapsible' | 'lastGroupBy' | 'lastGroupLevels'
+  >;
+  readonly paging: Pick<TablePaging<T>, 'pagingActive'>;
+  readonly remote: Pick<TableRemoteBlocks<T>, 'blockMode' | 'resetBlocks'>;
+  readonly sorting: Pick<TableSorting<T>, 'sortState' | 'sortStates'>;
+};
 
 /** État de requête : lecture, application, émission vers le parent et vers le serveur. */
 export class TableQueryState<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableQueryStateHost<T>) {}
 
   private lastCountAnnounced = '';
 
@@ -134,7 +162,13 @@ export class TableQueryState<T> {
   }
 
   /** `page.size` vaut `0` quand la pagination n'est pas suivie (= tout). */
-  buildRemoteQuery(pageIndex: number, pageSize: number): NgTableRemoteQuery {
+  /**
+   * `summariesNeeded` : `false` quand les résumés de groupes en main restent valables (changement de page, repli),
+   * pour que le serveur ne les recalcule pas.
+   */
+  buildRemoteQuery(pageIndex: number, pageSize: number, summariesNeeded = true): NgTableRemoteQuery {
+    const levels = this.table.grouping.groupColumns();
+    const collapsed = levels.length > 0 && this.table.grouping.groupsCollapsible() ? [...this.table.grouping.collapsedGroups()] : [];
     return {
       sort: this.table.sorting.sortState(),
       sorts: this.table.sorting.sortStates(),
@@ -144,7 +178,11 @@ export class TableQueryState<T> {
       // Présent seulement quand il y a un filtre avancé : la requête garde sa forme d'avant pour les autres.
       ...(this.table.advancedFilter() ? {advancedFilter: this.table.advancedFilter()} : {}),
       groupBy: this.table.grouping.groupColumn()?.id ?? null,
-      collapsedGroups: this.table.grouping.groupColumn() && this.table.grouping.groupsCollapsible() ? [...this.table.grouping.collapsedGroups()] : [],
+      // Présents seulement avec plusieurs niveaux : la requête garde sa forme d'avant pour un seul niveau.
+      ...(levels.length > 1 ? {groupLevels: levels.slice(1).map((column) => column.id), collapsedGroupPaths: collapsed.map((key) => key.split(GROUP_PATH_SEPARATOR))} : {}),
+      collapsedGroups: collapsed,
+      // Sans résumés en main, il les faut de toute façon.
+      ...(levels.length > 0 ? {groupSummariesNeeded: summariesNeeded || !this.table.groupSummaries()} : {}),
     };
   }
 

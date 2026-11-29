@@ -4,6 +4,11 @@ import {buildHeaderGroupLevels, headerGroupPath} from '../header-groups';
 import type {NgTableColumn} from '../ng-table.models';
 import {DEFAULT_MIN_COLUMN_WIDTH_PX} from './internals';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableColumnResize} from './table-column-resize';
+import type {TableFiltering} from './table-filtering';
+import type {TableRender} from './table-render';
+import type {TableSorting} from './table-sorting';
+import type {TableTree} from './table-tree';
 
 /** Largeur de la colonne de cases à cocher. */
 const SELECTION_COLUMN_WIDTH_PX = 48;
@@ -12,12 +17,26 @@ const ROW_DRAG_COLUMN_WIDTH_PX = 40;
 
 const DETAIL_TOGGLE_COLUMN_WIDTH_PX = 44;
 
+/** Ce que `TableColumnLayout` lit de la table et des autres classes de `lib/table/`. */
+export type TableColumnLayoutHost<T> = Pick<
+  NgTableComponent<T>,
+  'autoSizeColumns' | 'columnOrder' | 'columnVisibility' | 'columnVisibilityChange' | 'columns' | 'dataMode' | 'destroyRef' |
+  'detailRowTemplate' | 'detailRowToggleButton' | 'groupBy' | 'hostElement' | 'minTableWidthPx' | 'mobileLayout' | 'pinColumnsOnMobile' | 'referenceColumn' |
+  'rowDrag' | 'rowSelectionEnabled' | 'tableElement' | 'virtualColumns'
+> & {
+  readonly columnResize: Pick<TableColumnResize<T>, 'fitColumnToContent'>;
+  readonly filtering: Pick<TableFiltering<T>, 'columnFilters' | 'requestFilterPositionUpdate' | 'withDefaultFilterKeys'>;
+  readonly render: Pick<TableRender<T>, 'rowViews' | 'tableRows'>;
+  readonly sorting: Pick<TableSorting<T>, 'sortStates'>;
+  readonly tree: Pick<TableTree<T>, 'active'>;
+};
+
 /** Colonnes affichées : visibilité, ordre, épinglage, largeurs, alignement, fenêtre de colonnes. */
 export class TableColumnLayout<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableColumnLayoutHost<T>) {}
 
   /** Virtualisation horizontale effective (pas en vue mobile, où les colonnes sont déjà réduites). */
-  readonly columnVirtualization = computed(() => this.table.virtualColumns() && !this.isMobileView());
+  readonly columnVirtualization = computed(() => this.table.virtualColumns() && !this.isMobileView() && !this.cardsActive());
 
   readonly scrollLeft = signal(0);
   readonly viewportWidth = signal(0);
@@ -74,7 +93,7 @@ export class TableColumnLayout<T> {
     const sides = this.pinnedSides();
     const visible = this.visibleColumns();
     const ids = [
-      ...(this.rowDragActive() ? [this.rowDragColumnId] : []),
+      ...(this.rowDragShown() ? [this.rowDragColumnId] : []),
       ...(this.detailToggleActive() ? [this.detailToggleColumnId] : []),
       ...(this.table.rowSelectionEnabled() ? [this.selectionColumnId] : []),
       ...visible.filter((column) => sides.get(column.id) === 'left').map((column) => column.id),
@@ -145,13 +164,26 @@ export class TableColumnLayout<T> {
     return [...(this.detailToggleActive() ? [this.detailToggleColumnId] : []), ...(this.table.rowSelectionEnabled() ? [this.selectionColumnId] : [])];
   }
 
-  /** Le glisser-déposer de lignes est actif : demandé, en mode local, sans tri ni regroupement. */
-  private readonly rowDragActive = computed(
-    () => this.table.rowDrag() && this.table.dataMode() === 'local' && !this.table.tree.treeActive() && !this.table.groupBy() && !this.table.sorting.sortStates().some((sort) => !!sort.direction),
-  );
+  /** La colonne des poignées de ligne est affichée : déplacement demandé, en mode local, hors données en arbre. */
+  private readonly rowDragShown = computed(() => this.table.rowDrag() && this.table.dataMode() === 'local' && !this.table.tree.active());
+
+  /**
+   * Pourquoi une ligne ne peut pas être déplacée alors que les poignées sont affichées : la liste est regroupée ou
+   * triée, et c'est le regroupement ou le tri qui décide de l'ordre. `null` : le déplacement est possible. Les
+   * poignées restent visibles, inactives, et disent cette raison, plutôt que de disparaître sans explication.
+   */
+  readonly rowDragBlocked = computed<'grouped' | 'sorted' | null>(() => {
+    if (!this.rowDragShown()) {
+      return null;
+    }
+    if (this.table.groupBy()) {
+      return 'grouped';
+    }
+    return this.table.sorting.sortStates().some((sort) => !!sort.direction) ? 'sorted' : null;
+  });
 
   readonly displayedColumnIds = computed(
-    () => (this.rowDragActive() ? [this.rowDragColumnId, ...this.baseDisplayedColumnIds()] : this.baseDisplayedColumnIds()),
+    () => (this.rowDragShown() ? [this.rowDragColumnId, ...this.baseDisplayedColumnIds()] : this.baseDisplayedColumnIds()),
     {equal: (a, b) => a.length === b.length && a.every((id, index) => id === b[index])},
   );
 
@@ -241,7 +273,7 @@ export class TableColumnLayout<T> {
     const widths = this.columnWidths();
     const columnsTotal = this.visibleColumns().reduce(
       (total, column) => total + (widths[column.id] ?? column.widthPx ?? column.minWidthPx ?? DEFAULT_MIN_COLUMN_WIDTH_PX),
-      (this.table.rowSelectionEnabled() ? SELECTION_COLUMN_WIDTH_PX : 0) + (this.rowDragActive() ? ROW_DRAG_COLUMN_WIDTH_PX : 0),
+      (this.table.rowSelectionEnabled() ? SELECTION_COLUMN_WIDTH_PX : 0) + (this.rowDragShown() ? ROW_DRAG_COLUMN_WIDTH_PX : 0),
     );
     return Math.max(this.table.minTableWidthPx(), columnsTotal);
   });
@@ -250,7 +282,7 @@ export class TableColumnLayout<T> {
   readonly pinnedSides = computed(() => {
     const reference = this.table.referenceColumn();
     const sides = new Map<string, 'left' | 'right'>();
-    if (this.narrowHost() && !this.table.pinColumnsOnMobile()) {
+    if (this.narrowHost() && (!this.table.pinColumnsOnMobile() || this.cardsActive())) {
       return sides;
     }
     for (const column of this.table.columns()) {
@@ -336,10 +368,13 @@ export class TableColumnLayout<T> {
   private readonly hostWidth = signal(0);
 
   /**
-   * La table est à l'étroit : fenêtre de 760 px ou moins, ou table elle-même de 600 px ou moins (dans une colonne,
-   * un panneau, un tiroir). C'est la largeur de la table qui compte, pas seulement celle de la fenêtre.
+   * La table est à l'étroit : fenêtre de 760 px ou moins, ou grille de 600 px ou moins (dans une colonne, un tiroir,
+   * ou à côté de son panneau de détail élargi). C'est la largeur de la grille qui compte, pas celle de la fenêtre.
    */
   private readonly narrowHost = computed(() => this.isMobileView() || (this.hostWidth() > 0 && this.hostWidth() <= 600));
+
+  /** Les lignes sont montrées en cartes : `[mobileLayout]="'cards'"` et table à l'étroit. */
+  readonly cardsActive = computed(() => this.table.mobileLayout() === 'cards' && this.narrowHost());
 
   /** La colonne de sélection suit les colonnes épinglées à gauche, sinon elles glisseraient dessous. */
   readonly hasLeftPinnedColumns = computed(() => this.visibleColumns().some((column) => this.pinnedSide(column) === 'left'));
@@ -503,7 +538,7 @@ export class TableColumnLayout<T> {
 
   /** Mesure la largeur de la table, pour libérer les colonnes épinglées quand elle est à l'étroit. */
   observeHostWidth(): void {
-    // Largeur de la table elle-même, pour libérer les colonnes épinglées quand elle est à l'étroit.
+    // Largeur de la grille elle-même, pour libérer les colonnes épinglées et passer en cartes quand elle est à l'étroit.
     afterNextRender(() => {
       if (typeof ResizeObserver === 'undefined') {
         return;
@@ -515,8 +550,11 @@ export class TableColumnLayout<T> {
           this.hostWidth.set(narrow ? 600 : 601);
         }
       };
-      // La section, pas l'élément hôte : celui-ci peut être « inline », dont la largeur observée vaut 0.
-      const panel = this.table.hostElement.nativeElement.querySelector<HTMLElement>('.list-panel') ?? this.table.hostElement.nativeElement;
+      // La zone de défilement de la grille, pas le composant entier : un panneau ancré à côté (détail, panneau latéral)
+      // lui prend de la place, et c'est ce qui reste aux colonnes qui compte. Pas l'élément hôte non plus : il peut
+      // être « inline », et sa largeur observée vaut alors 0.
+      const host = this.table.hostElement.nativeElement;
+      const panel = host.querySelector<HTMLElement>('.table-wrap') ?? host.querySelector<HTMLElement>('.list-panel') ?? host;
       record(Math.round(panel.getBoundingClientRect().width)); // tout de suite, sans attendre le premier rappel
       const observer = new ResizeObserver((entries) => record(Math.round(entries[entries.length - 1]?.contentRect.width ?? 0)));
       observer.observe(panel);

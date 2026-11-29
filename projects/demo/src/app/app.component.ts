@@ -30,7 +30,7 @@ function storedTheme(): DemoTheme {
     header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
     h1 { margin: 0; font-size: 1.5rem; font-weight: 650; letter-spacing: -0.01em; }
     .tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-    nav { display: flex; gap: 4px; padding: 4px; background: var(--demo-surface); border: 1px solid var(--demo-border); border-radius: 999px; }
+    nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: var(--demo-surface); border: 1px solid var(--demo-border); border-radius: 28px; }
     nav a { padding: 8px 18px; border-radius: 999px; color: var(--demo-muted); text-decoration: none; font-weight: 500; transition: background-color .15s ease, color .15s ease; }
     nav a:hover { color: var(--demo-text); }
     nav a small { display: block; font-size: .7rem; font-weight: 400; }

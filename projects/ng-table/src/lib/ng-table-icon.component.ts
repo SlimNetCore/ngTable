@@ -13,6 +13,7 @@ export type NgTableIconName =
   | 'check'
   | 'chevron_right'
   | 'close'
+  | 'close_fullscreen'
   | 'content_copy'
   | 'delete'
   | 'dock_to_left'
@@ -25,6 +26,7 @@ export type NgTableIconName =
   | 'filter_alt_off'
   | 'more_horiz'
   | 'north'
+  | 'open_in_full'
   | 'push_pin'
   | 'radio_button_checked'
   | 'radio_button_unchecked'
@@ -114,6 +116,12 @@ export type NgTableIconName =
         }
         @case ('more_horiz') {
           <g fill="currentColor" stroke="none"><circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/></g>
+        }
+        @case ('open_in_full') {
+          <path d="M14 4.5h5.5V10M19.5 4.5L13 11M10 19.5H4.5V14M4.5 19.5L11 13"/>
+        }
+        @case ('close_fullscreen') {
+          <path d="M19.5 4.5L13 11M13 5.5V11h5.5M4.5 19.5L11 13M11 18.5V13H5.5"/>
         }
         @case ('north') {
           <path d="M12 19.5V5M6.5 10.5L12 5l5.5 5.5"/>

@@ -1,9 +1,21 @@
 import {afterRenderEffect, computed, signal, untracked} from '@angular/core';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableColumnLayout} from './table-column-layout';
+import type {TableViewport} from './table-viewport';
+
+/** Ce que `TableSticky` lit de la table et des autres classes de `lib/table/`. */
+export type TableStickyHost<T> = Pick<NgTableComponent<T>, 'destroyRef' | 'stickyHeader' | 'tableElement'> & {
+  readonly columnLayout: Pick<
+    TableColumnLayout<T>,
+    'colWidthFor' | 'detailToggleColumnId' | 'displayedColumnIds' | 'hasLeftPinnedColumns' | 'headerGroupLevels' | 'pinnedSides' |
+    'rowDragColumnId' | 'selectionColumnId'
+  >;
+  readonly viewport: Pick<TableViewport<T>, 'virtualActive'>;
+};
 
 /** Colonnes figées et en-têtes collants : côtés, décalages mesurés. */
 export class TableSticky<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableStickyHost<T>) {}
 
   /** En-têtes collants : demandé, ou défilement virtuel (l'en-tête doit rester en vue). */
   readonly headSticky = computed(() => this.table.stickyHeader() || this.table.viewport.virtualActive());
@@ -57,6 +69,57 @@ export class TableSticky<T> {
     }
     return cells;
   });
+
+  /**
+   * Largeur occupée par les colonnes figées de chaque côté. Le cadre défilant la reçoit en `scroll-padding` : un
+   * en-tête ou une cellule qui prend le focus au clavier est alors amené à côté des colonnes figées, pas dessous
+   * (WCAG 2.4.11, focus non masqué).
+   */
+  readonly stickyInset = computed(() => {
+    const widths = this.stickyWidths();
+    let start = 0;
+    let end = 0;
+    for (const [id, cell] of this.stickyCells()) {
+      const width = widths.get(id) ?? this.table.columnLayout.colWidthFor(id) ?? 0;
+      if (cell.side === 'start') {
+        start += width;
+      } else {
+        end += width;
+      }
+    }
+    return {start, end};
+  });
+
+  /**
+   * L'élément qui prend le focus est-il sous une colonne figée ? On fait défiler le cadre juste ce qu'il faut pour
+   * le sortir de dessous. Le navigateur ne le fait pas seul : pour lui, un élément recouvert par une colonne
+   * collante est déjà « en vue ».
+   */
+  revealBesideSticky(event: FocusEvent): void {
+    const target = event.target as HTMLElement | null;
+    const {start, end} = this.stickyInset();
+    if ((!start && !end) || !target?.closest) {
+      return;
+    }
+    const wrap = target.closest<HTMLElement>('.table-wrap');
+    const cell = target.closest('th, td');
+    if (!wrap || !cell || cell.classList.contains('ngt-sticky-col')) {
+      return;
+    }
+    const rtl = getComputedStyle(wrap).direction === 'rtl';
+    const frame = wrap.getBoundingClientRect();
+    const left = frame.left + (rtl ? end : start);
+    const right = frame.right - (rtl ? start : end);
+    const box = target.getBoundingClientRect();
+    if (right - left < Math.min(box.width, 24)) {
+      return; // les colonnes figées occupent tout le cadre : rien à gagner
+    }
+    if (box.left < left) {
+      wrap.scrollLeft -= left - box.left;
+    } else if (box.right > right) {
+      wrap.scrollLeft += Math.min(box.right - right, box.left - left);
+    }
+  }
 
   private stickyObserver: ResizeObserver | null = null;
 

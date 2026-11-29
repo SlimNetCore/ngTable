@@ -30,6 +30,8 @@
 /* Points de réglage facultatifs de la table : à définir sur `ng-table` ou plus haut pour changer la valeur par défaut. */
 :root:not(:root) {
   --ngt-detail-bg: initial;
+  --ngt-detail-panel-top: initial;
+  --ngt-detail-panel-width: initial;
   --ngt-flash-change-bg: initial;
   --ngt-flash-down-bg: initial;
   --ngt-flash-up-bg: initial;
@@ -38,6 +40,7 @@
   --ngt-header-font-size: initial;
   --ngt-header-font-weight: initial;
   --ngt-header-height: initial;
+  --ngt-header-height-comfortable: initial;
   --ngt-header-height-compact: initial;
   --ngt-radius-button: initial;
   --ngt-radius-card: initial;
@@ -45,6 +48,7 @@
   --ngt-rating-color: initial;
   --ngt-row-alt-bg: initial;
   --ngt-row-height: initial;
+  --ngt-row-height-comfortable: initial;
   --ngt-row-height-compact: initial;
   --ngt-row-selected-bg: initial;
   --ngt-row-selected-hover-bg: initial;

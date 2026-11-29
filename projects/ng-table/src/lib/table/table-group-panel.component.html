@@ -1,0 +1,47 @@
+@if (table.groupPanel() && table.groupingEnabled()) {
+  <div
+    (dragleave)="table.grouping.groupDropOver.set(false)"
+    (dragover)="table.grouping.onGroupPanelDragOver($event)"
+    (drop)="table.grouping.onGroupPanelDrop($event)"
+    [attr.aria-label]="table.effectiveLabels().groupPanelLabel"
+    [class.ngt-group-panel--over]="table.grouping.groupDropOver()"
+    class="ngt-group-panel"
+    role="group"
+  >
+    <ng-table-icon aria-hidden="true" class="ngt-group-panel__icon" name="account_tree"/>
+    @for (column of table.grouping.groupColumns(); track column.id; let index = $index) {
+      @if (index > 0) {
+        <ng-table-icon aria-hidden="true" class="ngt-group-panel__sep" name="chevron_right"/>
+      }
+      <span
+        (dragover)="table.grouping.onGroupChipDragOver($event)"
+        (dragstart)="table.grouping.onGroupChipDragStart($event, index)"
+        (drop)="table.grouping.onGroupChipDrop($event, index)"
+        class="ngt-group-chip"
+        draggable="true"
+      >
+        {{ column.header }}
+        <button
+          (click)="table.grouping.removeGroupLevel(index)"
+          [attr.aria-label]="table.effectiveLabels().groupRemove.replace('{column}', column.header)"
+          class="ngt-group-chip__remove"
+          type="button"
+        >
+          <ng-table-icon aria-hidden="true" name="close"/>
+        </button>
+      </span>
+    } @empty {
+      <span class="ngt-group-panel__hint">{{ table.effectiveLabels().groupPanelHint }}</span>
+    }
+    @if (table.grouping.addableGroupColumns().length > 0) {
+      <button [ngTableMenuTriggerFor]="groupAddMenu" [attr.aria-label]="table.effectiveLabels().groupAdd" class="ngt-group-panel__add" ngt-icon-button type="button">
+        <ng-table-icon aria-hidden="true" name="add"/>
+      </button>
+      <ng-table-menu #groupAddMenu>
+        @for (column of table.grouping.addableGroupColumns(); track column.id) {
+          <button (click)="table.grouping.addGroupLevel(column.id)" ngt-menu-item type="button">{{ column.header }}</button>
+        }
+      </ng-table-menu>
+    }
+  </div>
+}

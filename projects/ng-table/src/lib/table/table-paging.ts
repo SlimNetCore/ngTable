@@ -2,10 +2,28 @@ import {computed, effect, Signal} from '@angular/core';
 import {NgTablePageEvent} from '../ng-table-paginator.component';
 import {NgTableGroupRow, remoteGroupedPage, withGroupHeaders} from '../row-grouping';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableData} from './table-data';
+import type {TableGrouping} from './table-grouping';
+import type {TableQueryState} from './table-query-state';
+import type {TableRemoteBlocks} from './table-remote-blocks';
+import type {TableViewport} from './table-viewport';
+
+/** Ce que `TablePaging` lit de la table et des autres classes de `lib/table/`. */
+export type TablePagingHost<T> = Pick<
+  NgTableComponent<T>,
+  'dataMode' | 'filteredCountChange' | 'groupSummaries' | 'pageIndex' | 'pageSize' | 'pageTrackingEnabled' | 'paginator' | 'rows' |
+  'totalCount'
+> & {
+  readonly data: Pick<TableData<T>, 'filteredSortedRows'>;
+  readonly grouping: Pick<TableGrouping<T>, 'collapsedGroups' | 'groupColumns' | 'groupUnits'>;
+  readonly query: Pick<TableQueryState<T>, 'buildRemoteQuery' | 'emitRemoteQuery'>;
+  readonly remote: Pick<TableRemoteBlocks<T>, 'blockMode' | 'blockVersion' | 'loadedRows'>;
+  readonly viewport: Pick<TableViewport<T>, 'virtualRange'>;
+};
 
 /** Pagination : lignes de la page courante. */
 export class TablePaging<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TablePagingHost<T>) {}
 
   /** Pagination active : suivie par le parent (`pageTrackingEnabled`) ou paginateur intégré. */
   readonly pagingActive = computed(() => this.table.pageTrackingEnabled() || this.table.paginator());
@@ -24,7 +42,7 @@ export class TablePaging<T> {
       // Lignes chargées de la zone rendue : ce que l'utilisateur voit (sélection, clavier).
       this.table.remote.blockVersion();
       const range = this.table.viewport.virtualRange();
-      return range ? this.table.remote.blockCache.loadedRows(range.start, range.end) : [];
+      return range ? this.table.remote.loadedRows(range.start, range.end) : [];
     }
     if (this.table.dataMode() === 'remote') {
       // Regroupées ou non, les lignes restent dans l'ordre renvoyé par le serveur.
@@ -49,15 +67,15 @@ export class TablePaging<T> {
     }
     // En remote, `rows()` EST déjà la page. Avec les résumés serveur, on y replace
     // aussi les en-têtes des groupes repliés (dont le serveur ne renvoie aucune ligne).
-    const column = this.table.grouping.groupColumn();
+    const columns = this.table.grouping.groupColumns();
     const summaries = this.table.groupSummaries();
-    if (!column || !summaries) {
+    if (columns.length === 0 || !summaries) {
       return withGroupHeaders(units);
     }
     const size = this.table.pageSize();
     const paged = this.pagingActive() && size > 0;
     const start = paged ? this.table.pageIndex() * size : 0;
-    return remoteGroupedPage(this.table.rows(), column, summaries, this.table.grouping.collapsedGroups(), start, paged ? start + size : Infinity);
+    return remoteGroupedPage(this.table.rows(), columns, summaries, this.table.grouping.collapsedGroups(), start, paged ? start + size : Infinity);
   });
 
   /** Page courante d'une liste (lignes ou unités de regroupement), si la pagination est active. */
@@ -75,7 +93,8 @@ export class TablePaging<T> {
     this.table.pageSize.set(event.pageSize);
     this.table.pageIndex.set(event.pageIndex);
     if (this.table.dataMode() === 'remote') {
-      this.table.query.emitRemoteQuery(this.table.query.buildRemoteQuery(event.pageIndex, event.pageSize));
+      // Changer de page ne change pas les groupes : le serveur n'a pas à refaire leurs résumés.
+      this.table.query.emitRemoteQuery(this.table.query.buildRemoteQuery(event.pageIndex, event.pageSize, false));
     }
   }
 

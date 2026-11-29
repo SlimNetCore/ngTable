@@ -968,7 +968,7 @@ Les champs sont envoyés par leur `id` (les `accessor` ne servent pas). Chaque c
 Une poignée (⋮⋮) en tête de chaque ligne. Glissez-la sur une autre ligne : un trait indique si la ligne sera placée avant (moitié haute) ou après (moitié basse). Au clavier, **Alt + ↑ / ↓** sur la poignée monte ou descend la ligne d'un cran. La zone défile toute seule quand on glisse près de son bord.
 
 - **La table ne réordonne pas vos données.** `(rowMoved)` donne `{row, target, position, fromIndex, toIndex, rows}` : `rows` est la liste complète dans le nouvel ordre, à réinjecter dans `[rows]`. Les éditions de cellules et les transactions déjà appliquées y sont comprises.
-- **Actif** en mode local, sans tri ni regroupement (l'ordre est alors celui de `[rows]`). Avec un filtre, l'ordre complet est calculé par rapport aux lignes visibles. Les lignes épinglées n'ont pas de poignée.
+- **Actif** en mode local, sans tri ni regroupement (l'ordre est alors celui de `[rows]`). Avec un tri ou un regroupement, les poignées restent visibles mais inactives, et leur info-bulle dit pourquoi (libellés `rowDragBlockedSorted`, `rowDragBlockedGrouped`) ; elles redeviennent actives dès que le tri ou le regroupement est retiré. Avec un filtre, l'ordre complet est calculé par rapport aux lignes visibles. Les lignes épinglées n'ont pas de poignée.
 - `moveRow(row, target, 'before' | 'after')` fait la même chose par programme. Un lecteur d'écran annonce la nouvelle position.
 
 ### Étape 10duodecies — Barre d'état et panneau latéral
@@ -989,6 +989,7 @@ Des cellules modifiables au clavier ou à la souris, avec validation, annuler / 
   id: 'montant', header: 'Montant', valueAccessor: (c) => c.montant,
   editable: true,                                   // ou (row) => row.statut === 'BROUILLON'
   editor: 'number',                                 // text | number | date | select | checkbox (déduit du filtre sinon)
+  // editorOptions: [{value: 'A', label: 'A'}],     // valeurs de l'éditeur « select » ; par défaut, les options du filtre
   valueSetter: (c, value) => ({...c, montant: value as number}),   // renvoie la NOUVELLE ligne
   validate: (value) => (value as number) < 0 ? 'Montant négatif' : null,
 }
@@ -1117,7 +1118,7 @@ Les lignes peuvent être regroupées par la valeur d'une colonne (mode `local`),
 
 ### Regroupement sur plusieurs niveaux et panneau de regroupement
 
-`[groupBy]` est le premier niveau de regroupement ; `[groupLevels]` ajoute les niveaux suivants (sous-groupes), en mode local :
+`[groupBy]` est le premier niveau de regroupement ; `[groupLevels]` ajoute les niveaux suivants (sous-groupes), en mode local comme en mode `remote` :
 
 ```html
 <ng-table [columns]="columns" [rows]="rows" [groupingEnabled]="true" [groupPanel]="true"
@@ -1126,8 +1127,46 @@ Les lignes peuvent être regroupées par la valeur d'une colonne (mode `local`),
 
 - **Panneau** (`[groupPanel]`, avec `[groupingEnabled]`) : une barre au-dessus du tableau. On y **dépose un en-tête de colonne** (glisser-déposer) ou on choisit une colonne par le bouton « + » ; chaque niveau est une puce que l'on retire par sa croix et que l'on **réordonne en la glissant** sur une autre. L'ordre des puces est l'ordre des niveaux.
 - Les en-têtes de sous-groupe sont **en retrait** (20 px par niveau), avec leur effectif et leurs agrégats (`NgTableColumn.aggregate`). Replier un groupe masque ses sous-groupes ; replier un sous-groupe garde son parent déplié. La pagination compte un groupe replié pour une ligne, à tous les niveaux.
-- Le menu « Grouper » règle toujours le premier niveau (« Aucun regroupement » retire aussi les sous-niveaux). `groupLevels` est enregistré dans les vues et dans `getQueryState()` / `applyQueryState()` ; il n'est pas dans l'URL de `ngTableUrlState`.
-- **Limite** : un seul niveau en mode `remote` (le serveur ne reçoit que `groupBy`) ; un niveau ajouté au panneau y remplace le premier.
+- Le menu « Grouper » coche plusieurs colonnes : chacune devient un niveau, dans l'ordre où on les coche, et sa case porte le numéro de son niveau. Décocher une colonne retire son niveau ; « Aucun regroupement » les retire tous. Le bouton rappelle les niveaux en place (« Statut › Client »). `groupLevels` est enregistré dans les vues et dans `getQueryState()` / `applyQueryState()` ; il n'est pas dans l'URL de `ngTableUrlState`.
+- **En mode `remote`**, les sous-groupes sont calculés par le serveur, comme le premier niveau :
+  1. La requête porte `groupLevels` (les niveaux après `groupBy`, dans l'ordre). Le serveur trie par `groupBy`, puis par chaque niveau, puis par `sorts`.
+  2. Chaque résumé de `[groupSummaries]` porte ses sous-groupes dans `children`, dans l'ordre, avec leur compte et leurs agrégats ; `key` y est la valeur du sous-groupe à son niveau. Le serveur peut omettre les `children` d'un groupe replié.
+  3. Replier un groupe ou un sous-groupe envoie `collapsedGroupPaths` : un chemin par groupe replié, une valeur par niveau (`["VALIDEE"]` pour tout le groupe, `["VALIDEE", "Dupont SA"]` pour ce seul sous-groupe). Le serveur exclut les lignes de ces chemins de la page et du total.
+  4. Avec un seul niveau, rien ne change : ni `groupLevels` ni `collapsedGroupPaths` ne sont envoyés, et `collapsedGroups` garde les valeurs repliées. Un serveur écrit pour un niveau continue de fonctionner tant que vous n'ajoutez pas de sous-niveau.
+
+  ```json
+  {"groupBy": "statut", "groupLevels": ["client"], "collapsedGroupPaths": [["VALIDEE", "Dupont SA"], ["ANNULEE"]], "page": {"index": 0, "size": 50}, ...}
+  ```
+  ```json
+  {"rows": [...], "total": 412, "groupSummaries": [
+    {"key": "ANNULEE", "count": 120, "aggregates": {"montant": 5400}, "children": null},
+    {"key": "VALIDEE", "count": 480, "aggregates": {"montant": 125000}, "children": [
+      {"key": "Dupont SA", "count": 68, "aggregates": {"montant": 17300}},
+      {"key": "Martin SARL", "count": 412, "aggregates": {"montant": 107700}}
+    ]}
+  ]}
+  ```
+  L'exemple Spring Boot (`examples/spring-boot-backend`, Étape 17ter) le fait en JPA : un `GROUP BY` par niveau. La page Expert de la démo le montre, avec le serveur simulé ou avec Spring.
+- **En défilement continu** (`[remoteDatasource]`, modèle par blocs), le regroupement fonctionne aussi, sur un ou plusieurs niveaux. La table n'a que des blocs de lignes : c'est avec les résumés de groupes qu'elle place les en-têtes dans la liste.
+  1. Chaque demande de bloc porte `groupBy`, `groupLevels` et les groupes repliés, comme une requête paginée. Le serveur renvoie les lignes des groupes dépliés, triées par groupe ; `startRow` et `endRow` comptent ces lignes-là, sans les en-têtes.
+  2. La demande qui porte `groupSummariesNeeded: true` (la première après un changement de tri, de filtre, de niveaux ou de groupes repliés) doit renvoyer `groupSummaries` dans `NgTableBlockResult`, au même format que `[groupSummaries]`. Sur les autres blocs, omettez-les : la table garde ceux qu'elle a, et le serveur s'épargne les `GROUP BY`.
+  3. Replier ou déplier un groupe vide le cache de blocs sans quitter l'endroit affiché, et redemande les blocs visibles avec les nouveaux groupes repliés.
+
+  ```ts
+  datasource: NgTableRemoteDatasource<Commande> = {
+    getRows: async (request) => {
+      const page = await this.api.search(request);   // même endpoint qu'en mode paginé : page.index / page.size = le bloc
+      return {rows: page.rows, totalCount: page.total, groupSummaries: request.groupSummariesNeeded ? page.groupSummaries : undefined};
+    },
+  };
+  ```
+  Une ligne détail dépliée compte dans la hauteur à faire défiler, comme en défilement virtuel local. Au-delà de 15 000 000 px (312 500 lignes de 48 px), la barre de défilement est comprimée : sa hauteur ne change plus avec le nombre de lignes, et replier un groupe ne la modifie que si la liste repasse sous ce seuil (le nombre de lignes affiché sous la table, lui, suit toujours). La molette, le doigt et le clavier y font défiler pixel pour pixel, de sorte qu'un détail déplié se parcourt en entier ; seul le curseur de la barre avance en proportion de la liste.
+  Les en-têtes de groupe collants (`[stickyGroupHeaders]`) fonctionnent aussi dans ce modèle. Sans `groupSummaries`, la table ne peut pas placer les en-têtes : les lignes s'affichent triées par groupe, sans en-tête, et un avertissement est écrit dans la console en mode développement.
+- **Performance du regroupement côté serveur.** Les résumés de groupes ne dépendent ni de la page, ni des groupes repliés : la table ne les redemande que s'ils ont pu changer.
+  - `groupSummariesNeeded` (dans `remoteQueryChange` comme dans les demandes de blocs) vaut `false` quand on change de page, qu'on charge un bloc, ou qu'on replie ou déplie un groupe dont les sous-groupes sont connus. Le serveur peut alors ne pas les calculer ; de votre côté, gardez les résumés précédents : `if (query.groupSummariesNeeded !== false) this.groupSummaries.set(page.groupSummaries);`. Un serveur qui ignore ce drapeau et renvoie toujours les résumés reste correct.
+  - Côté serveur, l'exemple Spring calcule l'arbre des groupes par **un seul** `GROUP BY` (au niveau le plus fin, les niveaux supérieurs par addition) et le garde en mémoire tant que les données ne changent pas. Le total, les résumés et la page elle-même se lisent d'après cet arbre : il dit quels groupes la page traverse, et seules leurs lignes sont lues, au lieu de trier toute la table pour en sauter le début. Un index `(colonne de regroupement, id)` par colonne regroupable évite de trier un grand groupe.
+  - Côté table, composer une page ne parcourt pas tous les résumés (seulement les chemins qui mènent à un groupe replié), et les agrégats ne sont mis en forme que pour les en-têtes affichés. Mesuré avec 60 620 groupes du serveur : page composée en 0,1 ms ; disposition d'un défilement continu en 30 ms environ, refaite à chaque repli seulement.
+- **Limite** : un regroupement fin sur beaucoup de lignes renvoie beaucoup de sous-groupes (un par combinaison de valeurs) : gardez les niveaux les plus fins pour la fin, ou repliez les groupes.
 - Le panneau se règle par les jetons `--ngt-*` (rayon `--ngt-radius-control`, accent). Textes : `labels.groupPanelLabel`, `groupPanelHint`, `groupRemove`, `groupAdd`.
 ### Étape 11 — Visibilité des colonnes
 
@@ -1233,6 +1272,15 @@ Affichez le détail d'une commande (ses lignes) sous sa ligne. Dès qu'un `[deta
 - **Bouton natif** : un chevron par ligne, qui tourne vers le bas quand le détail est ouvert. Il se manie au clavier (Tab, puis Entrée ou Espace), porte `aria-expanded` et un libellé qui suit l'état (« Afficher le détail » / « Masquer le détail », traduits dans les cinq langues ; labels `detailExpand`, `detailCollapse`, `detailColumn`). La colonne se place avant la case de sélection et reste figée avec les colonnes épinglées à gauche.
 - `[detailRowToggleButton]="false"` : retire le bouton natif, si vous préférez le vôtre (appelez `toggleDetail(row)` via un `viewChild` du composant) ou le seul clic sur la ligne.
 - `[detailRowAccordion]="true"` : une seule ligne dépliée à la fois.
+- `[detailRowMode]="'panel'"` : le détail s'affiche dans un panneau à droite de la table plutôt que sous la ligne ; le gabarit est le même. Le panneau parcourt les lignes avec ses boutons précédent et suivant.
+  Précédent et suivant amènent la ligne en vue dans la grille et passent d'une page à l'autre ; un compteur donne la position (« Ligne 3 / 120 »). Le bord du panneau se tire pour le redimensionner, et un bouton l'agrandit par-dessus la grille.
+  En mode distant, `(detailPanelChange)` émet `{row, index, total}` à chaque changement de ligne : demandez alors le détail au serveur, et posez `[detailPanelLoading]` le temps de la réponse.
+
+  ```html
+  <ng-table [rows]="rows()" [columns]="columns" dataMode="remote" [paginator]="true" [totalCount]="total()"
+            [detailRowTemplate]="detail" detailRowMode="panel" [detailPanelLoading]="detailLoading()"
+            (remoteQueryChange)="loadPage($event)" (detailPanelChange)="loadDetail($event.row)" />
+  ```
 - `[detailRowToggleOnRowClick]="false"` : désactive le clic sur la ligne ; le bouton natif reste le moyen de déplier.
 - `[detailRowCanExpand]="(row) => row.lignes.length > 0"` : empêche de déplier une commande sans lignes ; ces lignes n'ont pas de bouton.
 - **Mode contrôlé** (`detailRowWhen` ou `expandedRowKeys`, ci-dessous) : le bouton n'écrit aucun état. Il émet `(detailToggle)` avec l'état demandé et, pour `expandedRowKeys`, la liste de clés à appliquer (`event.expandedKeys`).
@@ -1425,11 +1473,11 @@ Exemple de corps envoyé (regroupement par statut, deux groupes repliés, trois 
    | `date` | `2026-03-15` | ce jour-là |
    | `range` | `2026-01-01..2026-03-31` | période, bornes incluses, une borne peut être vide |
 
-2. **Chercher** : `search` est découpé en mots. Chaque mot doit apparaître dans au moins une colonne cherchable.
-3. **Trier** : d'abord par `groupBy` (dans le sens de son niveau de tri s'il est trié, croissant sinon), puis par les autres niveaux de `sorts`, puis par un identifiant unique. Sans ce dernier critère, deux lignes à égalité peuvent changer de page d'une requête à l'autre.
-4. **Exclure les groupes repliés** (`collapsedGroups`) de la page **et** du total : un groupe replié n'occupe aucune ligne de la pagination.
+2. **Chercher** : `search` est découpé en mots. Chaque mot doit apparaître dans au moins une colonne cherchable. Un `LIKE '%mot%'` ne peut pas s'appuyer sur un index ordinaire : sur une grande table, déclarez les colonnes qui prennent peu de valeurs différentes (`fewValues()` dans l'exemple : le serveur retrouve d'abord les valeurs qui contiennent le mot, puis les lignes par `IN`), comptez le total une seule fois par recherche, et donnez un index de texte à la base pour les colonnes presque uniques (trigrammes de PostgreSQL, par exemple). `[highlightSearch]` surligne le mot dans les cellules en mode `remote` comme en local : il lit le texte saisi, pas les données.
+3. **Trier** : d'abord par `groupBy`, puis par chaque colonne de `groupLevels` s'il y en a (chacune dans le sens de son niveau de tri si elle est triée, croissant sinon), puis par les autres niveaux de `sorts`, puis par un identifiant unique. Sans ce dernier critère, deux lignes à égalité peuvent changer de page d'une requête à l'autre.
+4. **Exclure les groupes repliés** (`collapsedGroups`, ou `collapsedGroupPaths` quand il y a plusieurs niveaux : un chemin par groupe replié) de la page **et** du total : un groupe replié n'occupe aucune ligne de la pagination.
 5. **Paginer** : `page.index` (à partir de 0) et `page.size`.
-6. **Résumer les groupes** (si `groupBy`) : **tous** les groupes, repliés compris, **dans l'ordre des lignes**, avec leur nombre de lignes et leurs agrégats. C'est ce qui permet à la table de placer l'en-tête d'un groupe replié à sa place et d'afficher son compte.
+6. **Résumer les groupes** (si `groupBy`) : **tous** les groupes, repliés compris, **dans l'ordre des lignes**, avec leur nombre de lignes et leurs agrégats ; avec `groupLevels`, chaque groupe porte ses sous-groupes dans `children` (voir « Regroupement sur plusieurs niveaux »). C'est ce qui permet à la table de placer l'en-tête d'un groupe replié à sa place et d'afficher son compte.
 
 Réponse attendue :
 
@@ -1536,7 +1584,10 @@ public final class NgTable {
       Page page,
       String search,
       String groupBy,
-      List<String> collapsedGroups) {
+      List<String> groupLevels,
+      List<String> collapsedGroups,
+      List<List<String>> collapsedGroupPaths,
+      Boolean groupSummariesNeeded) {
 
     public Query {
       // `sorts` porte tous les niveaux ; `sort` seul vient d'une ancienne version du client.
@@ -1546,7 +1597,49 @@ public final class NgTable {
       page = page != null ? page : new Page(0, 0);
       search = search != null ? search.trim() : "";
       groupBy = groupBy != null && !groupBy.isBlank() ? groupBy : null;
+      // Sous-niveaux de regroupement : sans premier niveau, ils ne veulent rien dire.
+      groupLevels = groupBy != null && groupLevels != null ? groupLevels : List.of();
       collapsedGroups = collapsedGroups != null ? collapsedGroups : List.of();
+      collapsedGroupPaths = collapsedGroupPaths != null ? collapsedGroupPaths : List.of();
+    }
+
+    /** Requête à un seul niveau de regroupement (ou sans regroupement). */
+    public Query(Sort sort, List<Sort> sorts, Map<String, String> filters, Page page, String search, String groupBy,
+        List<String> collapsedGroups) {
+      this(sort, sorts, filters, page, search, groupBy, null, collapsedGroups, null, null);
+    }
+
+    /** Requête paginée sur plusieurs niveaux de regroupement : les résumés de groupes sont toujours calculés. */
+    public Query(Sort sort, List<Sort> sorts, Map<String, String> filters, Page page, String search, String groupBy,
+        List<String> groupLevels, List<String> collapsedGroups, List<List<String>> collapsedGroupPaths) {
+      this(sort, sorts, filters, page, search, groupBy, groupLevels, collapsedGroups, collapsedGroupPaths, null);
+    }
+
+    /**
+     * Faut-il calculer les résumés de groupes ? Toujours en mode paginé. En défilement continu
+     * ({@code [remoteDatasource]}), la table ne les demande qu'avec le premier bloc d'une requête
+     * ({@code groupSummariesNeeded: true}) : les autres blocs s'épargnent les {@code GROUP BY}.
+     */
+    public boolean wantsGroupSummaries() {
+      return !Boolean.FALSE.equals(groupSummariesNeeded);
+    }
+
+    /** Toutes les colonnes de regroupement, du premier niveau au dernier ; vide sans regroupement. */
+    public List<String> groupColumns() {
+      if (groupBy == null) {
+        return List.of();
+      }
+      List<String> all = new java.util.ArrayList<>(List.of(groupBy));
+      groupLevels.stream().filter(level -> level != null && !level.isBlank() && !all.contains(level)).forEach(all::add);
+      return all;
+    }
+
+    /**
+     * Chemin de chaque groupe replié, une valeur par niveau depuis le premier. Avec un seul niveau, la table
+     * n'envoie que {@code collapsedGroups} (les valeurs) : chaque valeur est alors un chemin d'un élément.
+     */
+    public List<List<String>> collapsedPaths() {
+      return !collapsedGroupPaths.isEmpty() ? collapsedGroupPaths : collapsedGroups.stream().map(List::of).toList();
     }
   }
 
@@ -1566,13 +1659,23 @@ public final class NgTable {
   public record Page(int index, int size) {
   }
 
-  /** Résumé d'un groupe, calculé sur tout le groupe (repliés compris). */
-  public record GroupSummary(String key, long count, Map<String, Object> aggregates) {
+  /**
+   * Résumé d'un groupe, calculé sur tout le groupe (repliés compris).
+   *
+   * @param key      valeur du groupe à son niveau
+   * @param children sous-groupes (niveau suivant), dans l'ordre d'affichage ; {@code null} sur le dernier niveau
+   *                 et sous un groupe replié (la table ne les affiche pas)
+   */
+  public record GroupSummary(String key, long count, Map<String, Object> aggregates, List<GroupSummary> children) {
+
+    public GroupSummary(String key, long count, Map<String, Object> aggregates) {
+      this(key, count, aggregates, null);
+    }
   }
 
   /**
    * Réponse : la page de lignes, le total (groupes repliés exclus) et, si un regroupement
-   * est demandé, TOUS les groupes dans l'ordre d'affichage.
+   * est demandé, les groupes du premier niveau dans l'ordre d'affichage, chacun avec ses sous-groupes.
    */
   public record Result<T>(List<T> rows, long total, List<GroupSummary> groupSummaries) {
   }
@@ -1592,7 +1695,9 @@ public final class NgTable {
       Page page,
       String search,
       String groupBy,
+      List<String> groupLevels,
       List<String> collapsedGroups,
+      List<List<String>> collapsedGroupPaths,
       List<ExportColumn> columns,
       String format,
       String filename) {
@@ -1603,9 +1708,15 @@ public final class NgTable {
       filename = filename != null ? filename : "export";
     }
 
+    /** Export d'une requête à un seul niveau de regroupement (ou sans regroupement). */
+    public ExportRequest(Sort sort, List<Sort> sorts, Map<String, String> filters, Page page, String search, String groupBy,
+        List<String> collapsedGroups, List<ExportColumn> columns, String format, String filename) {
+      this(sort, sorts, filters, page, search, groupBy, null, collapsedGroups, null, columns, format, filename);
+    }
+
     /** La requête de la table (filtres, recherche, tri, regroupement). */
     public Query query() {
-      return new Query(sort, sorts, filters, page, search, groupBy, collapsedGroups);
+      return new Query(sort, sorts, filters, page, search, groupBy, groupLevels, collapsedGroups, collapsedGroupPaths, null);
     }
   }
 }
@@ -1633,6 +1744,11 @@ public final class NgTableColumn {
     TEXT,
     /** {@code enum} (valeurs séparées par des virgules) ou {@code select} (une valeur). */
     ENUM,
+    /**
+     * {@code set} : tableau JSON des valeurs cochées ({@code ["Nord","Sud, Est",""]}) ; la chaîne vide désigne les valeurs
+     * vides (NULL). Une valeur peut contenir une virgule, contrairement à {@link #ENUM}.
+     */
+    SET,
     /** {@code boolean} : {@code "true"} / {@code "false"}. */
     BOOLEAN,
     /** {@code number} ({@code 42}, {@code >100}, {@code <=50}, {@code !=0}, {@code 10..50}) ou {@code numberRange} ({@code min..max}). */
@@ -1653,6 +1769,7 @@ public final class NgTableColumn {
   TextOperator textOperator = TextOperator.CONTAINS;
   boolean sortable;
   boolean searchable;
+  boolean fewValues;
   boolean groupable;
   Aggregate aggregate;
 
@@ -1693,6 +1810,18 @@ public final class NgTableColumn {
     return this;
   }
 
+  /**
+   * Colonne cherchable qui ne prend que peu de valeurs différentes (un client parmi quelques centaines, un libellé
+   * parmi dix) : la recherche globale retrouve d'abord les valeurs qui contiennent le mot, puis cherche les lignes
+   * par {@code IN}, au lieu d'appliquer un {@code LIKE '%mot%'} à chaque ligne. À ne pas mettre sur une colonne
+   * presque unique (référence, description libre).
+   */
+  public NgTableColumn fewValues() {
+    this.searchable = true;
+    this.fewValues = true;
+    return this;
+  }
+
   /** Proposée dans le menu « Grouper ». Réservez-le aux enums, textes, booléens et {@code LocalDate}. */
   public NgTableColumn groupable() {
     this.groupable = true;
@@ -1726,6 +1855,7 @@ import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Selection;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -1734,14 +1864,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
  * Exécute une {@link NgTable.Query} sur une entité JPA : filtres, recherche globale, tri,
- * regroupement (groupes repliés exclus), pagination et résumés de groupes. JPA Criteria
+ * regroupement sur un ou plusieurs niveaux (groupes repliés exclus), pagination et résumés de groupes. JPA Criteria
  * uniquement : fonctionne avec Spring Boot 3 et 4, quelle que soit la base.
  *
  * @param <E> entité
@@ -1755,6 +1887,28 @@ public class NgTableJpaSearch<E> {
   private final String idAttribute;
   private final Map<String, NgTableColumn> columns = new LinkedHashMap<>();
   private int maxPageSize = 500;
+  /** Au-delà, l'arbre des groupes n'est pas gardé en mémoire. */
+  private static final int MAX_CACHED_GROUPS = 50_000;
+  private Duration groupCacheDuration = Duration.ofSeconds(30);
+  private Supplier<Object> dataVersion;
+  private Object lastVersion;
+  private long versionReadAt;
+  /** Au-delà de ce nombre de valeurs distinctes, une colonne « à peu de valeurs » est cherchée par LIKE. */
+  private static final int MAX_SEARCH_VALUES = 2_000;
+  private final Map<TotalKey, Cached<Long>> totalCache = new LinkedHashMap<>(16, 0.75f, true) {
+    @Override
+    protected boolean removeEldestEntry(Map.Entry<TotalKey, Cached<Long>> eldest) {
+      return size() > 64;
+    }
+  };
+  private final Map<String, Cached<List<Object>>> valueCache = new LinkedHashMap<>();
+  /** Arbres de groupes des dernières requêtes (le plus ancien sort au-delà de 32). */
+  private final Map<GroupCacheKey, CachedGroups> groupCache = new LinkedHashMap<>(16, 0.75f, true) {
+    @Override
+    protected boolean removeEldestEntry(Map.Entry<GroupCacheKey, CachedGroups> eldest) {
+      return size() > 32;
+    }
+  };
 
   /**
    * @param idAttribute attribut unique ajouté en dernier critère de tri : sans lui, deux
@@ -1779,19 +1933,35 @@ public class NgTableJpaSearch<E> {
       throw new IllegalArgumentException(
           "Taille de page attendue entre 1 et " + maxPageSize + " (activez la pagination côté Angular)");
     }
-    NgTableColumn group = groupColumn(query);
+    List<NgTableColumn> groups = groupColumns(query);
 
-    // 1. La page : triée d'abord par la colonne de regroupement, sans les groupes repliés.
-    List<E> rows = rowsQuery(query, group, true)
-        .setFirstResult(page.index() * page.size())
-        .setMaxResults(page.size())
-        .getResultList();
+    if (groups.isEmpty()) {
+      long offset = (long) page.index() * page.size();
+      List<E> rows = rowsQuery(query, groups, true)
+          .setFirstResult((int) offset)
+          .setMaxResults(page.size())
+          .getResultList();
+      // Page incomplète : le total se déduit, sans compter. Sinon il est compté une fois par requête (filtres et
+      // recherche) et gardé : changer de page, de bloc ou de tri ne recompte pas.
+      boolean lastPage = rows.size() < page.size() && (!rows.isEmpty() || offset == 0);
+      return new NgTable.Result<>(rows, lastPage ? offset + rows.size() : total(query), null);
+    }
 
-    // 2. Le total : lignes des groupes dépliés seulement (c'est ce que pagine la table).
-    long total = count(query, group, true);
+    // 1. Les groupes : l'arbre complet (tous les niveaux, repliés compris), calculé par UN seul GROUP BY et gardé
+    //    en mémoire. Changer de page, charger un bloc, replier ou déplier un groupe ne relit donc pas la table.
+    GroupNode tree = groupTree(query, groups);
+    List<List<String>> collapsed = query.collapsedPaths();
+    collapsed.forEach(path -> checkCollapsedPath(path, groups));
 
-    // 3. Les résumés : TOUS les groupes (repliés compris), dans le même ordre que les lignes.
-    List<NgTable.GroupSummary> summaries = group == null ? null : summaries(query, group, groupSort(query, group).descending());
+    // 2. La page : l'arbre dit quels groupes elle traverse et où elle commence dans le premier. On ne lit que
+    //    les lignes de ces groupes-là, au lieu de trier toute la table pour en sauter le début.
+    List<E> rows = groupedPage(query, groups, tree, collapsed, (long) page.index() * page.size(), page.size());
+
+    // 3. Le total (lignes des groupes dépliés : ce que pagine la table) et les résumés se lisent dans cet arbre.
+    long total = tree.expandedRows(collapsed, new ArrayList<>());
+    List<NgTable.GroupSummary> summaries = query.wantsGroupSummaries()
+        ? tree.summaries(collapsed, new ArrayList<>(), groups.size())
+        : null; // défilement continu ou changement de page : la table garde ceux qu'elle a
     return new NgTable.Result<>(rows, total, summaries);
   }
 
@@ -1800,7 +1970,7 @@ public class NgTableJpaSearch<E> {
    * toutes pages confondues, groupes repliés compris.
    */
   public long countAll(NgTable.Query query) {
-    return count(query, groupColumn(query), false);
+    return count(query, groupColumns(query), false);
   }
 
   /**
@@ -1809,22 +1979,22 @@ public class NgTableJpaSearch<E> {
    * Lues au fil de l'eau : à consommer dans une transaction, puis à fermer.
    */
   public Stream<E> streamAll(NgTable.Query query) {
-    return rowsQuery(query, groupColumn(query), false)
+    return rowsQuery(query, groupColumns(query), false)
         .setHint("org.hibernate.fetchSize", 500)
         .getResultStream();
   }
 
-  private TypedQuery<E> rowsQuery(NgTable.Query query, NgTableColumn group, boolean excludeCollapsed) {
+  private TypedQuery<E> rowsQuery(NgTable.Query query, List<NgTableColumn> groups, boolean excludeCollapsed) {
     CriteriaBuilder cb = em.getCriteriaBuilder();
     CriteriaQuery<E> cq = cb.createQuery(entity);
     Root<E> root = cq.from(entity);
-    cq.where(where(query, group, excludeCollapsed, cb, root));
+    cq.where(where(query, groups, excludeCollapsed ? Integer.MAX_VALUE : 0, cb, root));
     List<Order> orders = new ArrayList<>();
-    if (group != null) {
+    for (NgTableColumn group : groups) {
       orders.add(order(cb, path(root, group.attribute), groupSort(query, group).descending()));
     }
     for (NgTable.Sort sort : query.sorts()) {
-      if (group == null || !sort.columnId().equals(group.id)) {
+      if (groups.stream().noneMatch(group -> group.id.equals(sort.columnId()))) {
         NgTableColumn column = column(sort.columnId(), c -> c.sortable, "triable");
         orders.add(order(cb, path(root, column.attribute), sort.descending()));
       }
@@ -1834,19 +2004,84 @@ public class NgTableJpaSearch<E> {
     return em.createQuery(cq);
   }
 
-  private long count(NgTable.Query query, NgTableColumn group, boolean excludeCollapsed) {
+  /** Ce qui détermine le nombre de lignes d'une requête sans regroupement : ni la page, ni le tri. */
+  private record TotalKey(Map<String, String> filters, String search) {
+  }
+
+  private record Cached<V>(V value, long expiresAt, Object version) {
+  }
+
+  /** Nombre de lignes de la requête, gardé en mémoire comme l'arbre des groupes (même durée, même version des données). */
+  private long total(NgTable.Query query) {
+    return cached(totalCache, new TotalKey(Map.copyOf(query.filters()), query.search()), () -> count(query, List.of(), false));
+  }
+
+  /** Valeur gardée tant que sa durée court et que la version des données n'a pas changé ; recalculée sinon. */
+  private <K, V> V cached(Map<K, Cached<V>> cache, K key, Supplier<V> compute) {
+    long now = System.nanoTime();
+    Object version = currentVersion();
+    synchronized (cache) {
+      Cached<V> hit = cache.get(key);
+      if (hit != null && hit.expiresAt() - now > 0 && Objects.equals(hit.version(), version)) {
+        return hit.value();
+      }
+    }
+    V value = compute.get();
+    if (!groupCacheDuration.isZero()) {
+      synchronized (cache) {
+        cache.put(key, new Cached<>(value, now + groupCacheDuration.toNanos(), version));
+      }
+    }
+    return value;
+  }
+
+  /** Version des données, relue au plus cinq fois par seconde : une recherche consulte plusieurs caches. */
+  private Object currentVersion() {
+    if (dataVersion == null) {
+      return null;
+    }
+    long now = System.nanoTime();
+    synchronized (this) {
+      if (versionReadAt == 0 || now - versionReadAt > 200_000_000L) {
+        lastVersion = dataVersion.get();
+        versionReadAt = now;
+      }
+      return lastVersion;
+    }
+  }
+
+  /**
+   * Valeurs d'une colonne « à peu de valeurs » qui contiennent le mot cherché, ou {@code null} si la colonne en
+   * prend trop pour que ce détour vaille la peine (la recherche retombe alors sur un {@code LIKE}).
+   */
+  private List<Object> matchingValues(NgTableColumn column, String term) {
+    List<Object> values = cached(valueCache, column.id, () -> {
+      CriteriaBuilder cb = em.getCriteriaBuilder();
+      CriteriaQuery<Object> cq = cb.createQuery(Object.class);
+      Root<E> root = cq.from(entity);
+      Path<Object> value = path(root, column.attribute);
+      cq.select(value).distinct(true).where(cb.isNotNull(value));
+      List<Object> distinct = em.createQuery(cq).setMaxResults(MAX_SEARCH_VALUES + 1).getResultList();
+      return distinct.size() > MAX_SEARCH_VALUES ? null : distinct;
+    });
+    return values == null ? null
+        : values.stream().filter(value -> value.toString().toLowerCase(Locale.ROOT).contains(term)).toList();
+  }
+
+  private long count(NgTable.Query query, List<NgTableColumn> groups, boolean excludeCollapsed) {
     CriteriaBuilder cb = em.getCriteriaBuilder();
     CriteriaQuery<Long> cq = cb.createQuery(Long.class);
     Root<E> root = cq.from(entity);
-    cq.select(cb.count(root)).where(where(query, group, excludeCollapsed, cb, root));
+    cq.select(cb.count(root)).where(where(query, groups, excludeCollapsed ? Integer.MAX_VALUE : 0, cb, root));
     return em.createQuery(cq).getSingleResult();
   }
 
-  private NgTableColumn groupColumn(NgTable.Query query) {
-    return query.groupBy() == null ? null : column(query.groupBy(), c -> c.groupable, "regroupable");
+  /** Colonnes de regroupement, du premier niveau au dernier : {@code groupBy}, puis {@code groupLevels}. */
+  private List<NgTableColumn> groupColumns(NgTable.Query query) {
+    return query.groupColumns().stream().map(id -> column(id, c -> c.groupable, "regroupable")).toList();
   }
 
-  /** Sens de tri de la colonne de regroupement : celui de son niveau de tri s'il existe, croissant sinon. */
+  /** Sens de tri d'une colonne de regroupement : celui de son niveau de tri s'il existe, croissant sinon. */
   private static NgTable.Sort groupSort(NgTable.Query query, NgTableColumn group) {
     return query.sorts().stream()
         .filter(sort -> sort.columnId().equals(group.id))
@@ -1854,33 +2089,337 @@ public class NgTableJpaSearch<E> {
         .orElse(new NgTable.Sort(group.id, "asc"));
   }
 
-  private List<NgTable.GroupSummary> summaries(NgTable.Query query, NgTableColumn group, boolean descending) {
+  /** Un groupe du dernier niveau que la page traverse : son chemin et son nombre de lignes. */
+  private record Leaf(List<String> path, long count) {
+  }
+
+  /** Au-delà de ce nombre de groupes traversés par une page, une seule requête les lit tous. */
+  private static final int LEAVES_READ_ONE_BY_ONE = 4;
+  /** Au-delà, la page est lue par la requête générale (tri de toute la table). */
+  private static final int MAX_LEAVES_PER_PAGE = 200;
+
+  /**
+   * Lignes {@code [offset, offset + size)} de la liste regroupée, groupes repliés exclus. L'arbre donne, dans
+   * l'ordre, le nombre de lignes de chaque groupe du dernier niveau : la page se réduit à quelques groupes, et son
+   * début à un décalage dans le premier. Le coût ne dépend plus de la profondeur de la page dans la liste.
+   */
+  private List<E> groupedPage(NgTable.Query query, List<NgTableColumn> groups, GroupNode tree, List<List<String>> collapsed,
+      long offset, int size) {
+    List<Leaf> leaves = new ArrayList<>();
+    long[] firstOffset = {0};
+    boolean complete = tree.leavesIn(collapsed, new ArrayList<>(), offset, offset + size, new long[] {0}, leaves, firstOffset,
+        MAX_LEAVES_PER_PAGE);
+    if (!complete) {
+      // Des centaines de petits groupes dans une page : la requête générale reste la plus simple.
+      return rowsQuery(query, groups, true).setFirstResult((int) offset).setMaxResults(size).getResultList();
+    }
+    if (leaves.isEmpty()) {
+      return List.of();
+    }
+    if (leaves.size() > LEAVES_READ_ONE_BY_ONE) {
+      return leafRows(query, groups, leaves, (int) firstOffset[0], size);
+    }
+    List<E> rows = new ArrayList<>(size);
+    for (int i = 0; i < leaves.size() && rows.size() < size; i++) {
+      rows.addAll(leafRows(query, groups, List.of(leaves.get(i)), i == 0 ? (int) firstOffset[0] : 0, size - rows.size()));
+    }
+    return rows;
+  }
+
+  /** Lignes des groupes donnés (consécutifs dans la liste), dans l'ordre de la table. */
+  private List<E> leafRows(NgTable.Query query, List<NgTableColumn> groups, List<Leaf> leaves, int offset, int size) {
+    CriteriaBuilder cb = em.getCriteriaBuilder();
+    CriteriaQuery<E> cq = cb.createQuery(entity);
+    Root<E> root = cq.from(entity);
+    Predicate inLeaves = cb.or(leaves.stream().map(leaf -> inGroup(leaf.path(), groups, cb, root)).toArray(Predicate[]::new));
+    cq.where(cb.and(where(query, groups, 0, cb, root), inLeaves));
+    List<Order> orders = new ArrayList<>();
+    if (leaves.size() > 1) {
+      // Plusieurs groupes : leur ordre compte. Un seul : ses colonnes de regroupement sont constantes.
+      for (NgTableColumn group : groups) {
+        orders.add(order(cb, path(root, group.attribute), groupSort(query, group).descending()));
+      }
+    }
+    for (NgTable.Sort sort : query.sorts()) {
+      if (groups.stream().noneMatch(group -> group.id.equals(sort.columnId()))) {
+        NgTableColumn column = column(sort.columnId(), c -> c.sortable, "triable");
+        orders.add(order(cb, path(root, column.attribute), sort.descending()));
+      }
+    }
+    orders.add(cb.asc(root.get(idAttribute)));
+    cq.orderBy(orders);
+    return em.createQuery(cq).setFirstResult(offset).setMaxResults(size).getResultList();
+  }
+
+  private static void checkCollapsedPath(List<String> collapsedPath, List<NgTableColumn> groups) {
+    if (collapsedPath.isEmpty() || collapsedPath.size() > groups.size()) {
+      throw new IllegalArgumentException("Chemin de groupe replié invalide : " + collapsedPath);
+    }
+  }
+
+  /**
+   * Durée pendant laquelle l'arbre des groupes d'une requête est gardé en mémoire (30 secondes par défaut ;
+   * {@link Duration#ZERO} pour le recalculer à chaque fois). Il ne dépend ni de la page ni des groupes repliés :
+   * seuls les filtres, la recherche et les colonnes de regroupement le changent. Appelez
+   * {@link #invalidateGroups()} quand les données changent.
+   */
+  public NgTableJpaSearch<E> cacheGroups(Duration duration) {
+    this.groupCacheDuration = duration;
+    invalidateGroups();
+    return this;
+  }
+
+  /**
+   * Version des données : une valeur qui change quand la table change (par exemple {@code count(*)} et
+   * {@code max(modifieLe)}). Lue à chaque requête, donc à garder peu coûteuse. Un arbre de groupes gardé en mémoire
+   * n'est réutilisé que si elle n'a pas changé : les écritures faites par d'autres programmes sont alors vues
+   * aussitôt, sans attendre la fin de la durée de {@link #cacheGroups}.
+   */
+  public NgTableJpaSearch<E> dataVersion(Supplier<Object> version) {
+    this.dataVersion = version;
+    return this;
+  }
+
+  /**
+   * Oublie ce qui est gardé en mémoire (arbres de groupes, totaux, valeurs des colonnes cherchées) : à appeler après
+   * toute écriture sur l'entité.
+   */
+  public void invalidateGroups() {
+    synchronized (groupCache) {
+      groupCache.clear();
+    }
+    synchronized (totalCache) {
+      totalCache.clear();
+    }
+    synchronized (valueCache) {
+      valueCache.clear();
+    }
+    synchronized (this) {
+      versionReadAt = 0;
+    }
+  }
+
+  /** Ce qui détermine l'arbre des groupes : ni la page, ni les groupes repliés, ni les tris des autres colonnes. */
+  private record GroupCacheKey(Map<String, String> filters, String search, List<String> groups, List<Boolean> descending) {
+  }
+
+  private record CachedGroups(GroupNode tree, long expiresAt, Object version) {
+  }
+
+  private GroupNode groupTree(NgTable.Query query, List<NgTableColumn> groups) {
+    GroupCacheKey key = new GroupCacheKey(Map.copyOf(query.filters()), query.search(),
+        groups.stream().map(group -> group.id).toList(),
+        groups.stream().map(group -> groupSort(query, group).descending()).toList());
+    long now = System.nanoTime();
+    Object version = dataVersion == null ? null : dataVersion.get();
+    synchronized (groupCache) {
+      CachedGroups cached = groupCache.get(key);
+      if (cached != null && cached.expiresAt() - now > 0 && Objects.equals(cached.version(), version)) {
+        return cached.tree();
+      }
+    }
+    GroupNode tree = loadGroupTree(query, groups);
+    if (!groupCacheDuration.isZero() && tree.size <= MAX_CACHED_GROUPS) {
+      synchronized (groupCache) {
+        groupCache.put(key, new CachedGroups(tree, now + groupCacheDuration.toNanos(), version));
+      }
+    }
+    return tree;
+  }
+
+  /**
+   * L'arbre des groupes en une requête : un {@code GROUP BY} sur toutes les colonnes de regroupement (le niveau le
+   * plus fin), trié comme les lignes ; les niveaux supérieurs s'obtiennent en additionnant, sans relire la table.
+   * Une moyenne ne s'additionne pas : on cumule sa somme et son effectif.
+   */
+  private GroupNode loadGroupTree(NgTable.Query query, List<NgTableColumn> groups) {
+    List<NgTableColumn> aggregated = columns.values().stream().filter(c -> c.aggregate != null).toList();
     CriteriaBuilder cb = em.getCriteriaBuilder();
     CriteriaQuery<Tuple> cq = cb.createTupleQuery();
     Root<E> root = cq.from(entity);
-    Path<Object> key = path(root, group.attribute);
-    List<NgTableColumn> aggregated = columns.values().stream().filter(c -> c.aggregate != null).toList();
-    List<Selection<?>> selections = new ArrayList<>(List.of(key, cb.count(root)));
+    List<Expression<?>> keys = new ArrayList<>();
+    List<Order> orders = new ArrayList<>();
+    for (NgTableColumn group : groups) {
+      Path<Object> key = path(root, group.attribute);
+      keys.add(key);
+      orders.add(order(cb, key, groupSort(query, group).descending()));
+    }
+    List<Selection<?>> selections = new ArrayList<>(keys);
+    selections.add(cb.count(root));
     for (NgTableColumn column : aggregated) {
-      selections.add(aggregate(cb, path(root, column.attribute), column.aggregate));
+      Path<Object> value = path(root, column.attribute);
+      // Pour chaque colonne : de quoi recomposer son agrégat à tous les niveaux.
+      selections.add(aggregate(cb, value, column.aggregate == NgTableColumn.Aggregate.AVG ? NgTableColumn.Aggregate.SUM : column.aggregate));
+      selections.add(cb.count(value));
     }
     cq.select(cb.tuple(selections.toArray(Selection<?>[]::new)))
-        .where(where(query, group, false, cb, root))
-        .groupBy(key)
-        .orderBy(order(cb, key, descending));
+        .where(where(query, groups, 0, cb, root))
+        .groupBy(keys)
+        .orderBy(orders);
 
-    List<NgTable.GroupSummary> summaries = new ArrayList<>();
+    GroupNode tree = new GroupNode("", aggregated);
+    int levels = groups.size();
     for (Tuple tuple : em.createQuery(cq).getResultList()) {
-      Map<String, Object> aggregates = new LinkedHashMap<>();
-      for (int i = 0; i < aggregated.size(); i++) {
-        aggregates.put(aggregated.get(i).id, tuple.get(i + 2));
+      long count = tuple.get(levels, Long.class);
+      GroupNode node = tree;
+      node.add(count, tuple, levels + 1);
+      for (int level = 0; level < levels; level++) {
+        String key = groupKey(tuple.get(level));
+        GroupNode child = node.children.get(key);
+        if (child == null) {
+          child = new GroupNode(key, aggregated);
+          node.children.put(key, child);
+          tree.size++;
+        }
+        child.add(count, tuple, levels + 1);
+        node = child;
       }
-      summaries.add(new NgTable.GroupSummary(groupKey(tuple.get(0)), tuple.get(1, Long.class), aggregates));
     }
-    return summaries;
+    return tree;
   }
 
-  private Predicate where(NgTable.Query query, NgTableColumn group, boolean excludeCollapsed, CriteriaBuilder cb, Root<E> root) {
+  /** Un groupe de l'arbre : son effectif, ses agrégats, ses sous-groupes dans l'ordre d'affichage. */
+  private static final class GroupNode {
+    final String key;
+    final List<NgTableColumn> aggregated;
+    final Map<String, GroupNode> children = new LinkedHashMap<>();
+    /** Par colonne agrégée : somme, minimum ou maximum cumulé, et nombre de valeurs non vides. */
+    final Object[] values;
+    final long[] valueCounts;
+    long count;
+    /** Nombre de groupes sous ce nœud (tenu sur la racine seulement). */
+    int size;
+
+    GroupNode(String key, List<NgTableColumn> aggregated) {
+      this.key = key;
+      this.aggregated = aggregated;
+      this.values = new Object[aggregated.size()];
+      this.valueCounts = new long[aggregated.size()];
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void add(long rows, Tuple tuple, int firstAggregate) {
+      count += rows;
+      for (int i = 0; i < aggregated.size(); i++) {
+        Object value = tuple.get(firstAggregate + 2 * i);
+        valueCounts[i] += tuple.get(firstAggregate + 2 * i + 1, Long.class);
+        if (value == null) {
+          continue;
+        }
+        Object current = values[i];
+        values[i] = switch (aggregated.get(i).aggregate) {
+          case SUM, AVG -> current == null ? decimal(value) : ((BigDecimal) current).add(decimal(value));
+          case MIN -> current == null || ((Comparable) value).compareTo(current) < 0 ? value : current;
+          case MAX -> current == null || ((Comparable) value).compareTo(current) > 0 ? value : current;
+          case COUNT -> null; // l'effectif des valeurs non vides suffit
+        };
+      }
+    }
+
+    private static BigDecimal decimal(Object value) {
+      return value instanceof BigDecimal number ? number : new BigDecimal(value.toString());
+    }
+
+    Map<String, Object> aggregates() {
+      Map<String, Object> result = new LinkedHashMap<>();
+      for (int i = 0; i < aggregated.size(); i++) {
+        NgTableColumn column = aggregated.get(i);
+        result.put(column.id, switch (column.aggregate) {
+          case COUNT -> valueCounts[i];
+          case AVG -> values[i] == null || valueCounts[i] == 0 ? null
+              : ((BigDecimal) values[i]).divide(BigDecimal.valueOf(valueCounts[i]), java.math.MathContext.DECIMAL64).doubleValue();
+          default -> values[i];
+        });
+      }
+      return result;
+    }
+
+    /** Lignes des groupes dépliés sous ce nœud. {@code path} : le chemin du nœud, modifié puis remis en l'état. */
+    long expandedRows(List<List<String>> collapsed, List<String> path) {
+      if (children.isEmpty()) {
+        return count;
+      }
+      long rows = 0;
+      for (GroupNode child : children.values()) {
+        path.add(child.key);
+        if (!collapsed.contains(path)) {
+          rows += child.expandedRows(collapsed, path);
+        }
+        path.remove(path.size() - 1);
+      }
+      return rows;
+    }
+
+    /**
+     * Groupes du dernier niveau, dépliés, qui portent les lignes {@code [from, to)} de la liste. {@code position}
+     * avance au fil du parcours ; {@code firstOffset} reçoit le décalage de {@code from} dans le premier groupe.
+     * Renvoie {@code false} s'il y en a plus de {@code max} : l'appelant lit alors la page autrement.
+     */
+    boolean leavesIn(List<List<String>> collapsed, List<String> path, long from, long to, long[] position, List<Leaf> leaves,
+        long[] firstOffset, int max) {
+      for (GroupNode child : children.values()) {
+        if (position[0] >= to) {
+          return true;
+        }
+        path.add(child.key);
+        try {
+          if (collapsed.contains(path)) {
+            continue;
+          }
+          if (!child.children.isEmpty()) {
+            // Aucun groupe replié dessous et tout le groupe avant la page : on le saute d'un bloc.
+            if (position[0] + child.count <= from && collapsed.stream().noneMatch(c -> c.size() > path.size() && c.subList(0, path.size()).equals(path))) {
+              position[0] += child.count;
+            } else if (!child.leavesIn(collapsed, path, from, to, position, leaves, firstOffset, max)) {
+              return false;
+            }
+            continue;
+          }
+          if (position[0] + child.count > from) {
+            if (leaves.isEmpty()) {
+              firstOffset[0] = from - position[0];
+            }
+            if (leaves.size() == max) {
+              return false;
+            }
+            leaves.add(new Leaf(List.copyOf(path), child.count));
+          }
+          position[0] += child.count;
+        } finally {
+          path.remove(path.size() - 1);
+        }
+      }
+      return true;
+    }
+
+    /** Résumés des sous-groupes, dans l'ordre ; ceux d'un groupe replié ne sont pas détaillés. */
+    List<NgTable.GroupSummary> summaries(List<List<String>> collapsed, List<String> path, int levels) {
+      List<NgTable.GroupSummary> summaries = new ArrayList<>(children.size());
+      for (GroupNode child : children.values()) {
+        path.add(child.key);
+        boolean detailed = path.size() < levels && !collapsed.contains(path);
+        summaries.add(new NgTable.GroupSummary(child.key, child.count, child.aggregates(),
+            detailed ? child.summaries(collapsed, path, levels) : null));
+        path.remove(path.size() - 1);
+      }
+      return summaries;
+    }
+  }
+
+  /**
+   * Filtres et recherche globale d'une requête, sans regroupement ni pagination : de quoi restreindre
+   * une autre requête (le pivot) aux lignes que la table affiche.
+   */
+  public Predicate filterPredicate(NgTable.Query query, CriteriaBuilder cb, Root<E> root) {
+    return where(query, List.of(), 0, cb, root);
+  }
+
+  /**
+   * @param collapsedDepth longueur maximale des chemins repliés à exclure : 0 pour n'en exclure aucun,
+   *                       {@code Integer.MAX_VALUE} pour les exclure tous (la page et son total), {@code d} pour
+   *                       ne garder que les lignes dont aucun des {@code d} premiers niveaux n'est replié
+   */
+  private Predicate where(NgTable.Query query, List<NgTableColumn> groups, int collapsedDepth, CriteriaBuilder cb, Root<E> root) {
     List<Predicate> predicates = new ArrayList<>();
     query.filters().forEach((columnId, value) -> {
       if (value != null && !value.isBlank()) {
@@ -1894,16 +2433,58 @@ public class NgTableJpaSearch<E> {
     for (String term : query.search().toLowerCase(Locale.ROOT).split("\\s+")) {
       if (!term.isEmpty() && !searchable.isEmpty()) {
         String pattern = "%" + escapeLike(term) + "%";
-        predicates.add(cb.or(searchable.stream()
-            .map(c -> cb.like(cb.lower(path(root, c.attribute).as(String.class)), pattern, '\\'))
-            .toArray(Predicate[]::new)));
+        List<Predicate> anyColumn = new ArrayList<>();
+        for (NgTableColumn c : searchable) {
+          Path<Object> value = path(root, c.attribute);
+          // Colonne à peu de valeurs : on sait déjà lesquelles contiennent le mot ; aucune, et elle ne peut rien trouver.
+          List<Object> matching = c.fewValues ? matchingValues(c, term) : null;
+          if (matching == null) {
+            anyColumn.add(cb.like(cb.lower(value.as(String.class)), pattern, '\\'));
+          } else if (!matching.isEmpty()) {
+            anyColumn.add(value.in(matching));
+          }
+        }
+        predicates.add(anyColumn.isEmpty() ? cb.disjunction() : cb.or(anyColumn.toArray(Predicate[]::new)));
       }
     }
 
-    if (excludeCollapsed && group != null && !query.collapsedGroups().isEmpty()) {
-      predicates.add(notCollapsed(query.collapsedGroups(), cb, path(root, group.attribute)));
+    if (collapsedDepth > 0 && !groups.isEmpty()) {
+      // Premier niveau : une seule liste `NOT IN`. Sous-groupes : une condition par chemin replié.
+      List<String> firstLevel = new ArrayList<>();
+      for (List<String> collapsedPath : query.collapsedPaths()) {
+        if (collapsedPath.isEmpty() || collapsedPath.size() > groups.size()) {
+          throw new IllegalArgumentException("Chemin de groupe replié invalide : " + collapsedPath);
+        }
+        if (collapsedPath.size() > collapsedDepth) {
+          continue;
+        }
+        if (collapsedPath.size() == 1) {
+          firstLevel.add(collapsedPath.get(0));
+        } else {
+          predicates.add(cb.not(inGroup(collapsedPath, groups, cb, root)));
+        }
+      }
+      if (!firstLevel.isEmpty()) {
+        predicates.add(notCollapsed(firstLevel, cb, path(root, groups.get(0).attribute)));
+      }
     }
     return cb.and(predicates.toArray(Predicate[]::new));
+  }
+
+  /**
+   * La ligne appartient au groupe de ce chemin : chaque niveau a la valeur attendue. Jamais « inconnu » au sens
+   * SQL (une colonne NULL donne faux, pas NULL), pour que {@code NOT} garde bien les lignes des autres groupes.
+   */
+  private Predicate inGroup(List<String> groupPath, List<NgTableColumn> groups, CriteriaBuilder cb, Root<E> root) {
+    List<Predicate> levels = new ArrayList<>();
+    for (int depth = 0; depth < groupPath.size(); depth++) {
+      Path<Object> column = path(root, groups.get(depth).attribute);
+      String key = groupPath.get(depth);
+      levels.add(key == null || key.isEmpty()
+          ? cb.isNull(column)
+          : cb.and(cb.isNotNull(column), cb.equal(column, convert(column.getJavaType(), key))));
+    }
+    return cb.and(levels.toArray(Predicate[]::new));
   }
 
   /** Exclut les groupes repliés. La clé {@code ""} désigne le groupe des valeurs vides (NULL). */
@@ -1933,6 +2514,7 @@ public class NgTableJpaSearch<E> {
           .filter(part -> !part.isEmpty())
           .map(part -> convert(path.getJavaType(), part))
           .toList());
+      case SET -> setFilter(value, cb, path);
       case BOOLEAN -> cb.equal(path, "true".equalsIgnoreCase(value) || "1".equals(value));
       case NUMBER -> numberFilter(value, cb, (Expression<? extends Number>) (Expression<?>) path, path);
       case DATE -> dateFilter(value, cb, path);
@@ -1940,6 +2522,67 @@ public class NgTableJpaSearch<E> {
     };
   }
 
+  /**
+   * Filtre « ensemble de valeurs » : {@code path IN (...)}, plus {@code IS NULL} quand la valeur vide est cochée. Aucune
+   * valeur cochée ({@code []}) ne garde aucune ligne.
+   */
+  private Predicate setFilter(String json, CriteriaBuilder cb, Path<Object> path) {
+    List<String> keys = parseStringArray(json);
+    boolean blank = keys.contains("");
+    List<Object> values = keys.stream().filter(key -> !key.isEmpty()).distinct().map(key -> convert(path.getJavaType(), key)).toList();
+    Predicate in = values.isEmpty() ? cb.disjunction() : path.in(values);
+    return blank ? cb.or(in, cb.isNull(path)) : in;
+  }
+
+  /** Tableau JSON de chaînes, sans dépendance : {@code ["a","b\"c"]}. Toute autre forme est refusée (400 côté contrôleur). */
+  public static List<String> parseStringArray(String json) {
+    String text = json.trim();
+    if (!text.startsWith("[") || !text.endsWith("]")) {
+      throw new IllegalArgumentException("Un filtre « set » est un tableau JSON de chaînes : " + json);
+    }
+    List<String> values = new ArrayList<>();
+    int i = 1;
+    int end = text.length() - 1;
+    while (i < end) {
+      char c = text.charAt(i);
+      if (c == ' ' || c == ',' || c == '\n' || c == '\t' || c == '\r') {
+        i++;
+      } else if (c == '"') {
+        StringBuilder value = new StringBuilder();
+        i++;
+        while (true) {
+          if (i >= end + 1) {
+            throw new IllegalArgumentException("Chaîne JSON non terminée : " + json);
+          }
+          char d = text.charAt(i++);
+          if (d == '"') {
+            break;
+          }
+          if (d != '\\') {
+            value.append(d);
+            continue;
+          }
+          char escaped = text.charAt(i++);
+          switch (escaped) {
+            case 'n' -> value.append('\n');
+            case 't' -> value.append('\t');
+            case 'r' -> value.append('\r');
+            case 'b' -> value.append('\b');
+            case 'f' -> value.append('\f');
+            case 'u' -> {
+              value.append((char) Integer.parseInt(text.substring(i, i + 4), 16));
+              i += 4;
+            }
+            default -> value.append(escaped); // \" \\ \/
+          }
+        }
+        values.add(value.toString());
+      } else {
+        throw new IllegalArgumentException("Un filtre « set » ne contient que des chaînes : " + json);
+      }
+    }
+    return values;
+  }
   /** {@code 42}, {@code =42}, {@code !=42}, {@code >42}, {@code >=42}, {@code <42}, {@code <=42}, {@code 10..50}. */
   private Predicate numberFilter(String value, CriteriaBuilder cb, Expression<? extends Number> number, Path<Object> path) {
     if (value.contains("..")) {
@@ -2847,6 +3490,7 @@ Chaque option activée ici a été introduite isolément dans les étapes préc�
 | `numberFormat?`                            | `boolean \| Intl.NumberFormatOptions`                                  | Affiche les nombres au format de la langue du navigateur (« 989 810,5 »). `true` : deux décimales au plus. L'affichage seul change : tri, filtres, export et copie lisent la valeur. À éviter sur un identifiant numérique (année, code postal). |
 | `dateFormat?`                              | `boolean \| Intl.DateTimeFormatOptions`                                | Affiche les dates (`Date`, texte ISO, millisecondes) au format de la langue. `true` : date courte. |
 | `textOverflow?`                            | `'truncate' \| 'wrap'`                                                 | Comportement du texte quand il dépasse la colonne, `valueAccessor` ou `cellTemplate` (`'truncate'` par défaut dans les deux cas ; tooltip au survol si réellement tronqué, sauf pour `cellTemplate`). |
+| `revealOnHover?`                           | `boolean`                                                              | Ne montre le contenu de la cellule qu'au survol de la ligne, quand le focus y est ou quand elle est sélectionnée. Pour une colonne de boutons d'action. Toujours visible sur écran tactile et en cartes. |
 | `sortValueAccessor?`                       | `(row: T) => string \| number \| boolean \| Date \| null \| undefined` | Valeur utilisée pour le tri si différente de `valueAccessor`.                                                                                  |
 | `filter?`                                  | `NgTableFilterConfig`                                                  | Configuration du filtre (voir plus bas).                                                                                                       |
 | `filterPredicate?`                         | `(row: T, filterValue: string) => boolean`                             | Logique de filtrage custom (remplace le filtrage par défaut).                                                                                  |
@@ -2892,6 +3536,7 @@ interface NgTableFilterConfig {
 | `labels`                    | `Partial<NgTableLabels>`                                         | `{}`      | Textes à surcharger (voir "Personnaliser les textes").                                                              |
 | `ariaLabel`                 | `string \| null`                                                 | `null`    | `aria-label` du `<table>` (ex. "Liste des commandes"). `null` = `labels.tableLabel` (générique, toujours présent).   |
 | `emptyLabel`                | `string \| null`                                                 | `null`    | Message si liste vide ; `null` = utilise `labels.noData`. Liste vidée par les filtres : `labels.noDataFiltered` et un bouton de réinitialisation. |
+| `emptyTemplate`             | `TemplateRef<{ $implicit: boolean; filtered: boolean }> \| null` | `null`      | Contenu de l'état vide, à la place de l'icône et du texte par défaut. `filtered` vaut `true` quand un filtre ou une recherche ne laisse aucune ligne. |
 | `loading`                   | `boolean`                                                        | `false`   | Affiche un overlay de chargement centré sur la table (bloque l'interaction tant qu'il est visible). Piloté par le parent. |
 | `loadingTemplate`           | `TemplateRef<unknown> \| null`                                   | `null`    | Contenu custom de l'overlay de chargement ; `null` = spinner intégré.                                                 |
 | `minTableWidthPx`           | `number`                                                         | `760`     | Largeur mini avant scroll horizontal (desktop). Le tableau ne descend jamais sous la somme des largeurs mini de ses colonnes visibles (`widthPx`, sinon `minWidthPx`, sinon 120 px) : au-delà, il défile au lieu d'écraser les en-têtes. |
@@ -2904,6 +3549,12 @@ interface NgTableFilterConfig {
 | `detailRowToggleButton`     | `boolean`                                                        | `true`    | Bouton natif déplier / replier (colonne en tête) dès qu'un `detailRowTemplate` est fourni. `false` le retire.        |
 | `detailRowToggleOnRowClick` | `boolean`                                                        | `true`    | Mode non contrôlé : clic sur la ligne = toggle détail.                                                               |
 | `detailRowAccordion`        | `boolean`                                                        | `false`   | Mode non contrôlé : une seule ligne dépliée à la fois.                                                               |
+| `detailRowMode`             | `'row' \| 'panel'`                                              | `'row'`   | Où le détail s'affiche : sous la ligne, ou dans un panneau à droite de la table (une seule ligne ouverte, boutons précédent / suivant, Échap pour fermer). Largeur : `--ngt-detail-panel-width`. |
+| `detailPanelWidth`          | `number \| null` (bidirectionnel)                                | `null`    | Largeur du panneau de détail en pixels. L'utilisateur la change en tirant le bord du panneau ou au clavier. `null` : 340 px (`--ngt-detail-panel-width`). |
+| `detailPanelStorageKey`     | `string \| null`                                                 | `null`    | Clé du stockage local où retenir la largeur du panneau de détail : relue au chargement, réécrite à chaque redimensionnement. Sans clé, rien n'est stocké. |
+| `detailPanelMaximized`      | `boolean` (bidirectionnel)                                       | `false`   | Panneau de détail agrandi : il recouvre la grille. |
+| `detailPanelLoading`        | `boolean`                                                        | `false`   | Le détail de la ligne montrée est en cours de chargement (mode distant) : le panneau l'indique. |
+| `detailPanelFollowFocus`    | `boolean`                                                        | `true`    | Panneau de détail ouvert : il suit la ligne où le clavier arrive (Flèche haut, Flèche bas dans la grille). À `false`, il ne change que par ses boutons ou par Entrée sur une ligne. |
 | `detailRowCanExpand`        | `(row) => boolean`                                               | `null`    | Garde optionnelle.                                                                                                   |
 | `showResetFilters`          | `boolean`                                                        | `true`    | Affiche le bouton "réinitialiser les filtres".                                                                       |
 | `referenceColumnSelectable` | `boolean`                                                        | `false`   | Punaise « colonne de référence » dans le menu « Colonnes » (voir Étape 10bis).                                       |
@@ -2921,7 +3572,7 @@ interface NgTableFilterConfig {
 | `undoRedoLimit`             | `number`                                                         | `100`     | Taille de l'historique annuler / rétablir.                                                                            |
 | `rowDrag`                   | `boolean`                                                        | `false`   | Poignée de déplacement des lignes ; émet `(rowMoved)` (Étape 10terdecies).                                            |
 | `statusBar`                 | `boolean`                                                        | `false`   | Barre d'état : lignes, sélection, statistiques de la plage (Étape 10duodecies).                                       |
-| `sidePanel` / `[(sidePanelOpen)]` | `boolean`                                                  | `false`   | Panneau latéral colonnes / filtres.                                                                                   |
+| `sidePanel` / `[(sidePanelOpen)]` / `[(sidePanelPinned)]` | `boolean`                          | `false`   | Panneau latéral colonnes / filtres ; `sidePanelPinned` le fixe à côté de la table au lieu de la recouvrir.                                                                                   |
 | `rangeSelection`            | `boolean`                                                        | `false`   | Sélection d'une plage de cellules et copier-coller (Étape 10decies).                                                  |
 | `rangeCopyHeaders`          | `boolean`                                                        | `false`   | Ajoute les en-têtes de colonnes au texte copié.                                                                       |
 | `pinnedTopRows`             | `readonly T[]`                                                   | `[]`      | Lignes épinglées sous l'en-tête (Étape 10octies).                                                                    |
@@ -2934,7 +3585,7 @@ interface NgTableFilterConfig {
 | `virtualScroll`             | `boolean`                                                        | `false`   | Défilement virtuel : seules les lignes visibles sont rendues (voir Étape 10quater).                                   |
 | `groupingEnabled`           | `boolean`                                                        | `false`   | Bouton « Grouper » (local et remote), voir Étape 10ter.                                                              |
 | `groupBy`                   | `string \| null` (`model`)                                       | `null`    | Colonne de regroupement ; liable en `[(groupBy)]`, émet `(groupByChange)`.                                          |
-| `groupLevels`               | `string[]` (`model`)                                           | `[]`      | Niveaux de regroupement supplémentaires (sous-groupes), mode local ; liable en `[(groupLevels)]`. |
+| `groupLevels`               | `string[]` (`model`)                                           | `[]`      | Niveaux de regroupement supplémentaires (sous-groupes), local et `remote` ; liable en `[(groupLevels)]`. |
 | `groupPanel`                | `boolean`                                                      | `false`   | Panneau de regroupement au-dessus du tableau (dépôt d'en-têtes, puces réordonnables) ; avec `groupingEnabled`. |
 | `groupSummaries`            | `readonly NgTableGroupSummary[] \| null`                         | `null`    | Mode `remote` + regroupement : tous les groupes, dans l'ordre, avec compte et agrégats calculés par le serveur. Rend les groupes repliables. |
 | `showTotals`                | `boolean`                                                        | `false`   | Ligne de totaux (colonnes avec `aggregate`, mode local).                                                             |
@@ -2977,10 +3628,11 @@ interface NgTableFilterConfig {
 | `workerCompute`             | `boolean`                                                      | `false`   | Tri, filtres et recherche dans un Web Worker au-delà de `workerThreshold` lignes. |
 | `workerThreshold`           | `number`                                                       | `100000`  | Nombre de lignes à partir duquel `workerCompute` s'applique. |
 | `computeWorkerFactory`      | `(() => ComputeWorkerLike) \| null`                            | `null`    | Fabrique d'un worker de calcul, si celui livré (`Blob`) est interdit par la CSP. |
-| `density`                    | `'default' \| 'compact'`                                         | `'default'` | Hauteur des lignes et de l'en-tête.                                                                                 |
+| `density`                    | `'default' \| 'compact' \| 'comfortable'`                                         | `'default'` | Hauteur des lignes et de l'en-tête.                                                                                 |
 | `striped`                    | `boolean`                                                        | `false`     | Lignes alternées (variable `--ngt-row-alt-bg`), stables au défilement virtuel.                                      |
 | `autoSizeColumns`            | `boolean`                                                        | `false`     | Au premier affichage des lignes, ajuste la largeur de chaque colonne à son contenu. Méthode : `autoSizeAllColumns()`. Coûte une mesure de toutes les cellules rendues au premier affichage. |
 | `pinColumnsOnMobile`         | `boolean`                                                        | `false`     | Garde les colonnes épinglées quand la table est à l'étroit (600 px ou moins, ou fenêtre de 760 px ou moins). Par défaut elles sont libérées. |
+| `mobileLayout`               | `'table' \| 'cards'`                                             | `'table'`   | Présentation quand la grille est à l'étroit (600 px ou moins pour elle, panneau de détail déduit, ou fenêtre de 760 px ou moins) : `'cards'` montre chaque ligne comme une carte (première colonne en titre, les autres en « libellé : valeur »). L'en-tête n'est alors pas affiché ; tri et filtres passent par la barre d'outils et le panneau latéral. |
 | `maxHeight`                  | `string \| null`                                                 | `null`    | Hauteur maximale de la zone de la table (ex. `'480px'`, `'60vh'`) ; au-delà, défilement vertical.                    |
 | `stickyHeader`               | `boolean`                                                        | `false`   | Garde l'en-tête visible pendant le défilement (à combiner avec `maxHeight`).                                         |
 
@@ -3479,7 +4131,9 @@ Sous 760px, la table bascule en vue mobile : seule la colonne marquée `mobileRo
 
 ## Accessibilité
 
-`ng-table` vise WCAG 2.1 AA et les patterns WAI-ARIA APG (table triable, window splitter, menu contextuel). Rien à activer : le tableau de base est utilisable au clavier et par lecteur d'écran dès l'installation.
+`ng-table` vise WCAG 2.2 AA et les patterns WAI-ARIA APG (grille, grille en arbre, menu, onglets, window splitter). Rien à activer : le tableau de base est utilisable au clavier et par lecteur d'écran dès l'installation.
+
+**Critère par critère** : [ACCESSIBILITE.md](ACCESSIBILITE.md) dit quel test vérifie chaque critère WCAG 2.2 de niveau A et AA, ce que NVDA prononce sur 16 parcours, les limites connues et ce qui reste à votre charge. Ces tests ne valent pas un audit de votre application.
 
 **Vérifié automatiquement** : la CI lance un audit axe (WCAG 2.0 à 2.2, niveaux A et AA) dans un vrai navigateur sur chaque page de la démo, en thème clair et sombre, plus des états interactifs (barre d'actions, menu des colonnes, lecture de droite à gauche en arabe, écran étroit, tri au clavier). `npm run e2e` les lance en local. axe détecte une partie seulement des défauts : un test avec un lecteur d'écran reste nécessaire. Le rôle de la table devient `treegrid` quand des lignes se déplient (arbre, ligne détail, groupes), seul cas où `aria-expanded` est permis sur une ligne ; le bouton de tri a pour nom accessible « libellé de l'en-tête, action ».
 
@@ -3730,7 +4384,7 @@ Suivi des évolutions : `CHANGELOG.md` ; feuille de route : `ROADMAP.md`.
 | `table-views`, `table-export`, `table-live-updates` | Vues enregistrées, export, mises à jour en direct |
 | `table-status-bar`, `table-side-panel` | Barre d'état, panneau latéral |
 
-Chaque classe reçoit la table à sa construction, garde son état (signaux) et ses opérations, et lit les autres par `this.table.<classe>`. Le gabarit les lit directement (`sorting.onHeaderSort(column)`). Les effets vivent dans la classe qu'ils concernent, dans une méthode nommée ; le constructeur du composant les met en route dans un ordre fixe, qui est celui de leur exécution. Les types publics sont dans `ng-table.models.ts`. Ces classes ne font pas partie de l'API : elles sont marquées `@internal` et absentes des typings publiés.
+Chaque classe reçoit la table à sa construction, garde son état (signaux) et ses opérations, et lit les autres par `this.table.<classe>`. Le gabarit les lit directement (`sorting.onHeaderSort(column)`). Les effets vivent dans la classe qu'ils concernent, dans une méthode nommée ; le constructeur du composant les met en route dans un ordre fixe, qui est celui de leur exécution. Le gabarit suit le même découpage : la barre d'outils, les panneaux (regroupement, latéral, détail) et les barres (filtres actifs, sélection, état) sont des sous-composants de `lib/table/` (`table-toolbar.component`, `table-side-panel.component`…), qui retrouvent la table par le jeton `NG_TABLE` et n'ajoutent pas de boîte à la mise en page (`display: contents`). L'en-tête et les lignes restent dans `ng-table.component.html`, pour ne rien ajouter au coût d'une ligne rendue. Les types publics sont dans `ng-table.models.ts`. Ces classes ne font pas partie de l'API : elles sont marquées `@internal` et absentes des typings publiés.
 
 ### Site de documentation
 

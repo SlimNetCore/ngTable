@@ -29,12 +29,18 @@ export type NgTableDataMode = 'local' | 'remote';
  * repliés, dont le serveur ne renvoie aucune ligne.
  */
 export interface NgTableGroupSummary {
-  /** Valeur de la colonne de regroupement en texte (jour `YYYY-MM-DD` pour une date, `''` si vide). */
+  /** Valeur de la colonne de regroupement de ce niveau, en texte (jour `YYYY-MM-DD` pour une date, `''` si vide). */
   key: string;
   /** Nombre de lignes du groupe (repliés compris : c'est le nombre affiché dans l'en-tête). */
   count?: number;
   /** Agrégats par id de colonne (nombre formaté par la table, ou texte affiché tel quel). */
   aggregates?: Record<string, unknown>;
+  /**
+   * Regroupement sur plusieurs niveaux (`groupLevels`) : les sous-groupes de ce groupe, dans l'ordre, chacun avec
+   * son compte et ses agrégats. Absent ou vide sur le dernier niveau. Le serveur peut l'omettre pour un groupe
+   * replié : ses sous-groupes ne sont pas affichés.
+   */
+  children?: NgTableGroupSummary[] | null;
 }
 
 /**
@@ -66,8 +72,18 @@ export interface NgTableBlockRequest<T = unknown> extends NgTableRemoteQuery {
 /** Réponse à `NgTableBlockRequest`. */
 export interface NgTableBlockResult<T> {
   rows: readonly T[];
-  /** Nombre total de lignes correspondant à la requête (toutes pages confondues). */
+  /**
+   * Nombre total de lignes correspondant à la requête (toutes pages confondues). Avec un regroupement : les lignes
+   * des groupes dépliés seulement, comme en mode paginé.
+   */
   totalCount: number;
+  /**
+   * Regroupement (`groupBy` dans la requête) : l'arbre ordonné des groupes, avec leur nombre de lignes et leurs
+   * agrégats, comme `[groupSummaries]` en mode paginé. La table en a besoin pour placer les en-têtes de groupe dans
+   * la liste : sans lui, les lignes s'affichent sans en-tête. À renvoyer au moins quand la requête porte
+   * `groupSummariesNeeded: true` ; omis (`undefined`), les résumés en main sont gardés.
+   */
+  groupSummaries?: NgTableGroupSummary[] | null;
 }
 
 /**
@@ -163,13 +179,30 @@ export interface NgTableRemoteQuery {
    * triées d'abord par cette colonne, puis par `sorts`.
    */
   groupBy?: string | null;
-  /** Niveaux de regroupement supplémentaires (après `groupBy`), mode local. */
+  /**
+   * Niveaux de regroupement supplémentaires (après `groupBy`), dans l'ordre ; présent seulement s'il y en a. Le
+   * serveur trie par `groupBy`, puis par chacun de ces niveaux, puis par `sorts`.
+   */
   groupLevels?: string[];
   /**
    * Groupes repliés (clés, voir `NgTableGroupSummary.key`). Le serveur exclut leurs
-   * lignes : un groupe replié n'occupe aucune ligne de la pagination.
+   * lignes : un groupe replié n'occupe aucune ligne de la pagination. Avec plusieurs niveaux, lisez plutôt
+   * `collapsedGroupPaths` : ici, la clé d'un sous-groupe est son chemin, valeurs séparées par le caractère U+001F.
    */
   collapsedGroups?: string[];
+  /**
+   * Regroupement sur plusieurs niveaux : chemin de chaque groupe replié, une valeur par niveau depuis le premier
+   * (`["VALIDEE"]` : tout le groupe ; `["VALIDEE", "true"]` : ce seul sous-groupe). Présent seulement avec `groupLevels`.
+   */
+  collapsedGroupPaths?: string[][];
+  /**
+   * Regroupement : faut-il renvoyer les résumés de groupes ? `true` quand le tri, les filtres, la recherche ou les
+   * niveaux ont changé, ou qu'un groupe déplié attend ses sous-groupes. `false` quand ceux que la table a en main
+   * restent valables (changement de page, bloc suivant en défilement continu, repli d'un groupe) : le serveur peut
+   * alors s'épargner ce calcul, et vous gardez les résumés précédents au lieu de les remplacer. Absent sans
+   * regroupement. Un serveur qui l'ignore et renvoie toujours les résumés reste correct.
+   */
+  groupSummariesNeeded?: boolean;
   /** Filtre avancé (conditions ET / OU, voir `[advancedFilter]`) ; absent s'il n'y en a pas. À appliquer en plus de `filters`. */
   advancedFilter?: NgTableFilterGroup | null;
 }
@@ -282,6 +315,12 @@ export interface NgTableColumn<T> {
    * en `'wrap'` (le défaut `'truncate'` les forcerait sur une seule ligne).
    */
   textOverflow?: 'truncate' | 'wrap';
+  /**
+   * Ne montre le contenu de la cellule qu'au survol de la ligne, quand le focus est dans la ligne ou quand elle est
+   * sélectionnée. Pour une colonne de boutons d'action, qui alourdit la liste si elle est toujours visible. Sur un
+   * écran tactile et en cartes, le contenu reste visible.
+   */
+  revealOnHover?: boolean;
   sortValueAccessor?: (row: T) => string | number | boolean | Date | null | undefined;
   filter?: NgTableFilterConfig;
   filterPredicate?: (row: T, filterValue: string) => boolean;
@@ -375,6 +414,16 @@ export interface NgTableCopyEvent<T = any> {
   row: T;
 }
 
+/** Ce que montre le panneau de détail (`[detailRowMode]="'panel'"`) : émis par `(detailPanelChange)`. */
+export interface NgTableDetailPanelEvent<T> {
+  /** Ligne montrée, ou `null` quand le panneau se ferme. */
+  row: T | null;
+  /** Rang de la ligne dans la liste entière, toutes pages comprises, à partir de 0 ; `-1` quand le panneau se ferme. */
+  index: number;
+  /** Nombre de lignes que le panneau peut parcourir. */
+  total: number;
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- défaut historique, conservé pour les usages non typés
 export interface NgTableDetailToggleEvent<T = any> {
   /** `null` quand toutes les lignes sont repliées d'un coup (`collapseAllDetails()`). */
@@ -441,7 +490,7 @@ export interface NgTableQueryState {
   pageSize: number;
   /** Colonne de regroupement (`null` si aucun). */
   groupBy: string | null;
-  /** Niveaux de regroupement supplémentaires, mode local (absent = aucun). */
+  /** Niveaux de regroupement supplémentaires (absent = aucun). */
   groupLevels?: string[];
   /** Clés des groupes repliés. */
   collapsedGroups: string[];

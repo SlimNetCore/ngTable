@@ -2,10 +2,18 @@ import {escapeCssToken, measureNaturalWidth} from '../dom-utils';
 import type {NgTableColumn} from '../ng-table.models';
 import {DEFAULT_MIN_COLUMN_WIDTH_PX} from './internals';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableColumnLayout} from './table-column-layout';
+import type {TableFiltering} from './table-filtering';
+
+/** Ce que `TableColumnResize` lit de la table et des autres classes de `lib/table/`. */
+export type TableColumnResizeHost<T> = Pick<NgTableComponent<T>, 'columns' | 'hostElement'> & {
+  readonly columnLayout: Pick<TableColumnLayout<T>, 'columnWidths' | 'visibleColumns'>;
+  readonly filtering: Pick<TableFiltering<T>, 'requestFilterPositionUpdate'>;
+};
 
 /** Redimensionnement de colonnes : souris, clavier, ajustement au contenu. */
 export class TableColumnResize<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableColumnResizeHost<T>) {}
 
   private resizingState: { columnId: string; startX: number; startWidth: number } | null = null;
 

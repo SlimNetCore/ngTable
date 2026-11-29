@@ -2,10 +2,34 @@ import {computed} from '@angular/core';
 import {NgTableGroupRow} from '../row-grouping';
 import {isDataItem} from './internals';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableColumnLayout} from './table-column-layout';
+import type {TableGrouping} from './table-grouping';
+import type {TableKeyboard} from './table-keyboard';
+import type {TablePaging} from './table-paging';
+import type {TableRemoteBlocks} from './table-remote-blocks';
+import type {TableRender} from './table-render';
+import type {TableViewport} from './table-viewport';
+
+/** Ce que `TableAria` lit de la table et des autres classes de `lib/table/`. */
+export type TableAriaHost<T> = Pick<NgTableComponent<T>, 'rangeSelection' | 'striped'> & {
+  readonly columnLayout: Pick<TableColumnLayout<T>, 'ariaColIndex' | 'columnVirtualization' | 'displayedColumnIds' | 'headerGroupLevels'>;
+  readonly grouping: Pick<TableGrouping<T>, 'groupUnits' | 'stickyGroupExtras'>;
+  readonly keyboard: Pick<TableKeyboard<T>, 'gridActive'>;
+  readonly paging: Pick<TablePaging<T>, 'pageItems'>;
+  readonly remote: Pick<TableRemoteBlocks<T>, 'blockMode'>;
+  readonly render: Pick<TableRender<T>, 'bodyRows' | 'pinnedInfo' | 'tableRows' | 'totals'>;
+  readonly viewport: Pick<TableViewport<T>, 'virtualActive' | 'virtualCount' | 'virtualRange'>;
+};
 
 /** Rangs ARIA des lignes et des colonnes. */
 export class TableAria<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableAriaHost<T>) {}
+
+  /**
+   * Rôle des cellules : `gridcell` quand la table est une grille (`grid`, `treegrid`), `cell` sinon. Une grille
+   * attend des `gridcell` : `aria-selected` et la navigation par cellule ne sont permis que sur elles.
+   */
+  readonly cellRole = computed<'gridcell' | 'cell'>(() => (this.table.keyboard.gridActive() ? 'gridcell' : 'cell'));
 
   /** Lignes d'en-têtes : un niveau par regroupement de colonnes, plus la ligne des colonnes. */
   readonly headerRowCount = computed(() => this.table.columnLayout.headerGroupLevels().length + 1);
@@ -27,8 +51,11 @@ export class TableAria<T> {
       return indexes;
     }
     const body = this.table.render.bodyRows();
-    const base = this.headerRowCount() + range.start;
-    for (let i = 1; i < body.length - 1; i++) {
+    // Les en-têtes de groupe remis en tête de tranche (collants) ne sont pas à leur place dans la liste : ils ne
+    // décalent pas le rang des lignes qui les suivent, et n'en reçoivent pas eux-mêmes.
+    const extras = this.table.grouping.stickyGroupExtras().length;
+    const base = this.headerRowCount() + range.start - extras;
+    for (let i = 1 + extras; i < body.length - 1; i++) {
       indexes.set(body[i], base + i);
     }
     return indexes;

@@ -126,6 +126,116 @@ class CommandeSearchTest {
         .isEqualByComparingTo(annulees.stream().map(Commande::getMontant).reduce(BigDecimal.ZERO, BigDecimal::add));
   }
 
+  /** Deux niveaux (statut, puis urgent) : un sous-groupe et un groupe entier repliés. */
+  @Test
+  void deuxNiveaux_sousGroupeEtGroupeReplies() {
+    NgTable.Query query = new NgTable.Query(null, List.of(sort("montant", "asc")), Map.of(), new NgTable.Page(0, 500), "",
+        "statut", List.of("urgent"), List.of(),
+        List.of(List.of("VALIDEE", "true"), List.of("ANNULEE")));
+
+    NgTable.Result<CommandeDto> result = service.search(query);
+
+    boolean nullsFirst = result.groupSummaries().get(0).key().isEmpty();
+    Comparator<String> byStatut = nullsFirst
+        ? Comparator.nullsFirst(Comparator.naturalOrder())
+        : Comparator.nullsLast(Comparator.naturalOrder());
+
+    // Lignes : ni le groupe ANNULEE, ni le sous-groupe VALIDEE / urgent ; triées par statut, urgent, montant, id.
+    // Les commandes sans statut restent : exclure un sous-groupe ne doit pas écarter les valeurs vides.
+    List<Commande> expanded = all.stream()
+        .filter(c -> c.getStatut() != CommandeStatut.ANNULEE)
+        .filter(c -> !(c.getStatut() == CommandeStatut.VALIDEE && c.isUrgent()))
+        .sorted(Comparator
+            .comparing((Commande c) -> c.getStatut() == null ? null : c.getStatut().name(), byStatut)
+            .thenComparing(Commande::isUrgent)
+            .thenComparing(Commande::getMontant)
+            .thenComparing(Commande::getId))
+        .toList();
+    assertThat(expanded).anyMatch(c -> c.getStatut() == null);
+    assertThat(result.total()).isEqualTo(expanded.size());
+    assertThat(result.rows()).extracting(CommandeDto::reference)
+        .containsExactlyElementsOf(expanded.stream().map(Commande::getReference).toList());
+
+    // Résumés : chaque statut avec ses sous-groupes « false » puis « true », comptes et sommes sur tout le groupe.
+    Map<String, NgTable.GroupSummary> byKey = new java.util.LinkedHashMap<>();
+    result.groupSummaries().forEach(summary -> byKey.put(summary.key(), summary));
+    assertThat(byKey.keySet()).containsExactlyInAnyOrder("", "ANNULEE", "BROUILLON", "EXPEDIEE", "VALIDEE");
+
+    NgTable.GroupSummary validee = byKey.get("VALIDEE");
+    List<Commande> validees = all.stream().filter(c -> c.getStatut() == CommandeStatut.VALIDEE).toList();
+    assertThat(validee.count()).isEqualTo(validees.size());
+    assertThat(validee.children()).extracting(NgTable.GroupSummary::key).containsExactly("false", "true");
+    NgTable.GroupSummary urgentes = validee.children().get(1);
+    List<Commande> valideesUrgentes = validees.stream().filter(Commande::isUrgent).toList();
+    // Le sous-groupe replié garde son résumé : c'est lui qui remplit son en-tête.
+    assertThat(urgentes.count()).isEqualTo(valideesUrgentes.size());
+    assertThat((BigDecimal) urgentes.aggregates().get("montant"))
+        .isEqualByComparingTo(valideesUrgentes.stream().map(Commande::getMontant).reduce(BigDecimal.ZERO, BigDecimal::add));
+    assertThat(urgentes.children()).isNull(); // dernier niveau
+    assertThat(validee.children().stream().mapToLong(NgTable.GroupSummary::count).sum()).isEqualTo(validee.count());
+
+    // Groupe replié : son résumé, sans ses sous-groupes.
+    assertThat(byKey.get("ANNULEE").count()).isEqualTo(all.stream().filter(c -> c.getStatut() == CommandeStatut.ANNULEE).count());
+    assertThat(byKey.get("ANNULEE").children()).isNull();
+    // Le groupe des statuts vides a lui aussi ses sous-groupes.
+    assertThat(byKey.get("").children()).isNotEmpty();
+  }
+
+  /** Trois niveaux par HTTP : le JSON de la table (groupLevels, collapsedGroupPaths) et celui de la réponse (children). */
+  @Test
+  void troisNiveaux_viaHttp() throws Exception {
+    MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+    mvc.perform(post("/api/commandes/search").contentType(MediaType.APPLICATION_JSON).content("""
+            {
+              "sorts": [{"columnId": "statut", "direction": "desc"}],
+              "filters": {},
+              "search": "",
+              "page": {"index": 0, "size": 20},
+              "groupBy": "statut",
+              "groupLevels": ["urgent", "client"],
+              "collapsedGroups": [],
+              "collapsedGroupPaths": [["VALIDEE", "false"]]
+            }
+            """))
+        .andExpect(status().isOk())
+        // Statut trié en décroissant : VALIDEE en tête (ou après le groupe vide, selon la base).
+        .andExpect(jsonPath("$.groupSummaries[?(@.key == 'VALIDEE')].children[0].key").value("false"))
+        // Sous-groupe replié : pas de troisième niveau sous lui.
+        .andExpect(jsonPath("$.groupSummaries[?(@.key == 'VALIDEE')].children[0].children").value(org.hamcrest.Matchers.contains((Object) null)))
+        // Sous-groupe déplié : ses clients, avec leur compte.
+        .andExpect(jsonPath("$.groupSummaries[?(@.key == 'VALIDEE')].children[1].children[0].count").exists())
+        .andExpect(jsonPath("$.rows[?(@.statut == 'VALIDEE' && @.urgent == false)]").isEmpty());
+
+    // Un chemin plus long que le nombre de niveaux, ou un sous-niveau non regroupable : 400.
+    mvc.perform(post("/api/commandes/search").contentType(MediaType.APPLICATION_JSON).content("""
+            {"filters": {}, "page": {"index": 0, "size": 20}, "groupBy": "statut", "groupLevels": ["urgent"],
+             "collapsedGroupPaths": [["VALIDEE", "false", "Dupont SA"]]}
+            """))
+        .andExpect(status().isBadRequest());
+    mvc.perform(post("/api/commandes/search").contentType(MediaType.APPLICATION_JSON).content("""
+            {"filters": {}, "page": {"index": 0, "size": 20}, "groupBy": "statut", "groupLevels": ["montant"]}
+            """))
+        .andExpect(status().isBadRequest());
+  }
+
+  /** Défilement continu : chaque bloc est une page ; les résumés ne sont calculés que pour le bloc qui les demande. */
+  @Test
+  void blocs_resumesSeulementSurDemande() throws Exception {
+    MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+    String block = """
+        {"filters": {}, "page": {"index": %d, "size": 100}, "startRow": %d, "endRow": %d,
+         "groupBy": "statut", "groupLevels": ["urgent"], "collapsedGroupPaths": [["ANNULEE"]], "groupSummariesNeeded": %s}
+        """;
+    mvc.perform(post("/api/commandes/search").contentType(MediaType.APPLICATION_JSON).content(block.formatted(0, 0, 100, true)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.rows.length()").value(100))
+        .andExpect(jsonPath("$.groupSummaries[?(@.key == 'VALIDEE')].children[0].key").value("false"));
+    mvc.perform(post("/api/commandes/search").contentType(MediaType.APPLICATION_JSON).content(block.formatted(1, 100, 200, false)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.rows.length()").value((int) all.stream().filter(c -> c.getStatut() != CommandeStatut.ANNULEE).count() - 100))
+        .andExpect(jsonPath("$.groupSummaries").value(org.hamcrest.Matchers.nullValue()));
+  }
+
   @Test
   void pageSuivante_etGroupeVideReplie() {
     NgTable.Query page2 = new NgTable.Query(null, List.of(), Map.of(), new NgTable.Page(1, 50), "", "statut", List.of(""));

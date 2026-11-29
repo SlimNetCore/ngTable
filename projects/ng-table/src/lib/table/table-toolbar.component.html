@@ -1,0 +1,289 @@
+<div class="list-actions">
+  @if (table.globalSearchEnabled()) {
+    <div class="global-search" role="search">
+      <ng-table-icon aria-hidden="true" class="global-search__icon" name="search"/>
+      <input
+        (input)="table.filtering.onGlobalSearchInput($any($event.target).value)"
+        (keydown.enter)="table.filtering.applyGlobalSearchNow()"
+        (keydown.escape)="table.filtering.clearGlobalSearch()"
+        [attr.aria-label]="table.effectiveLabels().globalSearchLabel"
+        [placeholder]="table.effectiveLabels().globalSearchPlaceholder"
+        [value]="table.filtering.globalSearchDraft()"
+        class="global-search__input"
+        type="search"
+      />
+      @if (table.filtering.globalSearchDraft()) {
+        <button
+          (click)="table.filtering.clearGlobalSearch()"
+          [attr.aria-label]="table.effectiveLabels().clearGlobalSearch"
+          [title]="table.effectiveLabels().clearGlobalSearch"
+          class="global-search__clear"
+          ngt-icon-button
+          type="button"
+        >
+          <ng-table-icon aria-hidden="true" name="close"/>
+        </button>
+      }
+    </div>
+  }
+
+  @if (table.columnsMenuEnabled()) {
+    <button [disabled]="!table.columnLayout.hasColumns()" [ngTableMenuTriggerFor]="columnsMenu" ngt-stroked-button type="button">
+      <ng-table-icon aria-hidden="true" name="view_column"/>
+      {{ table.effectiveLabels().columnsButton }}
+    </button>
+
+    <ng-table-menu #columnsMenu [panelLabel]="table.effectiveLabels().columnsButton" class="ngt-columns-menu-panel" panelRole="dialog">
+      @for (column of table.columnLayout.columnsMenuItems(); track column.id) {
+        <!-- `<div ngt-menu-item>` et non `<button>` : un `<ng-table-checkbox>` est lui-même
+             un contrôle interactif, l'imbriquer dans un `<button>` est invalide en HTML
+             et perturbe la navigation clavier/lecteur d'écran (contrôle dans contrôle). -->
+        <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- stopPropagation seul : garde le menu ouvert, rien d'interactif -->
+        <div (click)="$event.stopPropagation()" ngt-menu-item>
+          <ng-table-checkbox
+            (checkedChange)="table.columnLayout.onToggleColumnVisibility(column.id, $event.checked)"
+            [checked]="table.columnLayout.isColumnVisible(column.id)"
+            class="columns-menu-checkbox"
+          >
+            {{ column.header }}
+          </ng-table-checkbox>
+          <!-- Déplacer et ajuster sans glisser : pour qui ne peut que cliquer ou toucher (WCAG 2.5.7). -->
+          @if (table.columnLayout.isColumnVisible(column.id)) {
+            <span class="columns-menu-moves">
+              <button (click)="table.columnMove.moveColumnBy(column, -1)" [attr.aria-label]="table.effectiveLabels().moveColumnEarlier.replace('{column}', column.header)"
+                      [disabled]="!table.columnMove.canMoveColumn(column, -1)" [title]="table.effectiveLabels().moveColumnEarlier.replace('{column}', column.header)" ngt-icon-button type="button">
+                <ng-table-icon aria-hidden="true" name="north"/>
+              </button>
+              <button (click)="table.columnMove.moveColumnBy(column, 1)" [attr.aria-label]="table.effectiveLabels().moveColumnLater.replace('{column}', column.header)"
+                      [disabled]="!table.columnMove.canMoveColumn(column, 1)" [title]="table.effectiveLabels().moveColumnLater.replace('{column}', column.header)" ngt-icon-button type="button">
+                <ng-table-icon aria-hidden="true" name="south"/>
+              </button>
+              @if (column.resizable) {
+                <button (click)="table.columnResize.autoFitColumn(column)" [attr.aria-label]="table.effectiveLabels().autoFitColumn.replace('{column}', column.header)"
+                        [title]="table.effectiveLabels().autoFitColumn.replace('{column}', column.header)" ngt-icon-button type="button">
+                  <ng-table-icon aria-hidden="true" name="unfold_more"/>
+                </button>
+              }
+            </span>
+          }
+          @if (table.referenceColumnSelectable()) {
+            <button
+              (click)="table.columnLayout.toggleReferenceColumn(column)"
+              [attr.aria-label]="(table.columnLayout.isReferenceColumn(column) ? table.effectiveLabels().unsetReferenceColumn : table.effectiveLabels().setReferenceColumn).replace('{column}', column.header)"
+              [attr.aria-pressed]="table.columnLayout.isReferenceColumn(column)"
+              [class.reference-pin--on]="table.columnLayout.isReferenceColumn(column)"
+              [disabled]="!table.columnLayout.isColumnVisible(column.id)"
+              [title]="table.columnLayout.isReferenceColumn(column) ? table.effectiveLabels().unsetReferenceColumn.replace('{column}', column.header) : table.effectiveLabels().setReferenceColumn.replace('{column}', column.header)"
+              class="reference-pin"
+              ngt-icon-button
+              type="button"
+            >
+              <ng-table-icon aria-hidden="true" name="push_pin"/>
+            </button>
+          }
+        </div>
+      }
+    </ng-table-menu>
+  }
+
+  @if (table.sidePanel()) {
+    <button (click)="table.panel.toggle()" [attr.aria-expanded]="table.sidePanelOpen()" class="ngt-side-panel-toggle" [attr.aria-pressed]="table.sidePanelOpen()"
+            ngt-stroked-button type="button">
+      <ng-table-icon aria-hidden="true" name="dock_to_left"/>
+      {{ table.effectiveLabels().sidePanelButton }}
+    </button>
+  }
+
+  @if (table.livePauseButton()) {
+    <!-- Le libellé dit l'action à venir : pas d'`aria-pressed` en plus, qui dirait deux fois l'état. -->
+    <button (click)="table.live.toggleLivePause()" [class.ngt-live-pause--on]="table.liveUpdatesPaused()" class="ngt-live-pause" ngt-stroked-button type="button">
+      <ng-table-icon aria-hidden="true" name="sync"/>
+      {{ table.liveUpdatesPaused() ? table.effectiveLabels().liveResume : table.effectiveLabels().livePause }}
+    </button>
+  }
+
+  @if (table.groupingEnabled()) {
+    <button [ngTableMenuTriggerFor]="groupMenu" ngt-stroked-button type="button">
+      <ng-table-icon aria-hidden="true" name="account_tree"/>
+      {{ table.effectiveLabels().groupButton }}
+      @if (table.grouping.groupColumns().length > 0) {
+        <span class="active-view-chip">{{ table.grouping.groupLevelsText() }}</span>
+      }
+    </button>
+
+    <ng-table-menu #groupMenu>
+      <button (click)="table.grouping.setGroupBy(null)" [attr.aria-checked]="!table.grouping.groupColumn()" ngt-menu-item role="menuitemradio" type="button">
+        <ng-table-icon aria-hidden="true" [name]="table.grouping.groupColumn() ? 'radio_button_unchecked' : 'radio_button_checked'"/>
+        {{ table.effectiveLabels().groupNone }}
+      </button>
+      <!-- Plusieurs colonnes se cochent : chacune devient un niveau, dans l'ordre où on les coche (le numéro le dit).
+           Le clic est arrêté pour que le menu reste ouvert le temps de composer les niveaux. -->
+      @for (column of table.grouping.groupableColumns(); track column.id) {
+        @let level = table.grouping.groupLevelOf(column.id);
+        <button (click)="$event.stopPropagation(); table.grouping.toggleGroupLevel(column.id)" [attr.aria-checked]="level > 0" ngt-menu-item
+                role="menuitemcheckbox" type="button">
+          <span [class.ngt-group-check--on]="level > 0" aria-hidden="true" class="ngt-group-check">{{ level > 0 ? level : '' }}</span>
+          {{ column.header }}
+          @if (level > 0) {
+            <span class="ngt-visually-hidden">{{ table.effectiveLabels().groupLevelSpoken.replace('{level}', '' + level) }}</span>
+          }
+        </button>
+      }
+      @if (table.grouping.groupColumn() && table.grouping.groupsCollapsible()) {
+        <div class="views-divider"></div>
+        <button (click)="table.grouping.expandAllGroups()" ngt-menu-item type="button">
+          <ng-table-icon aria-hidden="true" name="unfold_more"/>
+          {{ table.effectiveLabels().expandAllGroups }}
+        </button>
+        <button (click)="table.grouping.collapseAllGroups()" ngt-menu-item type="button">
+          <ng-table-icon aria-hidden="true" name="unfold_less"/>
+          {{ table.effectiveLabels().collapseAllGroups }}
+        </button>
+      }
+    </ng-table-menu>
+  }
+
+  @if (table.viewsEnabled()) {
+    <button (menuOpened)="table.views.viewsImportFeedback.set('')" [ngTableMenuTriggerFor]="viewsMenu" ngt-stroked-button type="button">
+      <ng-table-icon aria-hidden="true" name="bookmark"/>
+      {{ table.effectiveLabels().viewsButton }}
+      @if (table.views.activeView(); as av) {
+        <span class="active-view-chip">{{ av.name }}</span>
+      }
+    </button>
+
+    <ng-table-menu #viewsMenu [panelLabel]="table.effectiveLabels().viewsButton" class="ngt-views-menu-panel" panelRole="dialog">
+      <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- stopPropagation seul : garde le menu ouvert, rien d'interactif -->
+      <div (click)="$event.stopPropagation()" class="views-menu-body">
+        <div class="views-save-row">
+          <input
+            (input)="table.views.newViewName.set($any($event.target).value)"
+            (keydown.enter)="table.views.saveCurrentAsView(table.views.newViewName())"
+            [value]="table.views.newViewName()"
+            [attr.aria-label]="table.effectiveLabels().viewNamePlaceholder"
+            class="views-name-input"
+            [placeholder]="table.effectiveLabels().viewNamePlaceholder"
+            type="text"
+          />
+          <button
+            (click)="table.views.saveCurrentAsView(table.views.newViewName())"
+            [attr.aria-label]="table.effectiveLabels().saveView"
+            [disabled]="!table.views.newViewName().trim()"
+            class="views-save-btn"
+            ngt-icon-button
+            [title]="table.effectiveLabels().saveView"
+            type="button"
+          >
+            <ng-table-icon aria-hidden="true" name="save"/>
+          </button>
+        </div>
+
+        @if (table.views.viewsList().length > 0) {
+          <div class="views-divider"></div>
+          @for (view of table.views.viewsList(); track view.id) {
+            <div [class.active]="view.id === table.views.activeViewId()" class="view-row">
+              <button (click)="table.views.activateView(view)" [attr.aria-current]="view.id === table.views.activeViewId() ? 'true' : null"
+                      class="view-row-label" type="button">
+                <ng-table-icon aria-hidden="true" [name]="view.id === table.views.activeViewId() ? 'radio_button_checked' : 'radio_button_unchecked'"/>
+                <span>{{ view.name }}</span>
+              </button>
+              <button (click)="table.views.toggleDefaultView(view)"
+                      [attr.aria-label]="table.views.isDefaultView(view) ? table.effectiveLabels().unsetDefaultView : table.effectiveLabels().setDefaultView"
+                      [attr.aria-pressed]="table.views.isDefaultView(view)"
+                      [class.view-row-default--on]="table.views.isDefaultView(view)"
+                      [title]="table.views.isDefaultView(view) ? table.effectiveLabels().unsetDefaultView : table.effectiveLabels().setDefaultView"
+                      class="view-row-default"
+                      ngt-icon-button
+                      type="button">
+                <ng-table-icon aria-hidden="true" [name]="table.views.isDefaultView(view) ? 'star' : 'star_outline'"/>
+              </button>
+              <button (click)="table.views.updateView(view)" [attr.aria-label]="table.effectiveLabels().updateView"
+                      [title]="table.effectiveLabels().updateView" class="view-row-update"
+                      [class.view-row-update--done]="table.views.viewUpdateIconName(view) === 'check'"
+                      ngt-icon-button
+                      type="button">
+                <ng-table-icon aria-hidden="true" [name]="table.views.viewUpdateIconName(view)"/>
+              </button>
+              <button (click)="table.views.deleteView(view)" [attr.aria-label]="table.effectiveLabels().deleteView"
+                      [title]="table.effectiveLabels().deleteView" class="view-row-delete"
+                      ngt-icon-button
+                      type="button">
+                <ng-table-icon aria-hidden="true" name="delete"/>
+              </button>
+            </div>
+          }
+        } @else {
+          <p class="views-empty-note">{{ table.effectiveLabels().noSavedViews }}</p>
+        }
+
+        @if (table.viewsImportExportEnabled()) {
+          <div class="views-divider"></div>
+          <div class="views-transfer-row">
+            <button (click)="table.views.downloadViews()" [disabled]="table.views.viewsList().length === 0" ngt-button type="button">
+              <ng-table-icon aria-hidden="true" name="file_download"/>
+              {{ table.effectiveLabels().exportViews }}
+            </button>
+            <button (click)="viewsFileInput.click()" ngt-button type="button">
+              <ng-table-icon aria-hidden="true" name="file_upload"/>
+              {{ table.effectiveLabels().importViews }}
+            </button>
+            <input #viewsFileInput (change)="table.views.onViewsFileSelected(viewsFileInput)" accept="application/json,.json"
+                   hidden tabindex="-1" type="file"/>
+          </div>
+          @if (table.views.viewsImportFeedback()) {
+            <p class="views-import-feedback" role="status">{{ table.views.viewsImportFeedback() }}</p>
+          }
+        }
+      </div>
+    </ng-table-menu>
+  }
+
+  @if (table.exportEnabled()) {
+    <button
+      (click)="table.exporting.openExportDialog()"
+      [ngTableMenuTriggerFor]="table.exportMode() === 'local' && table.exporting.exportTotalPages() > 1 ? exportMenu : null"
+      ngt-stroked-button
+      type="button"
+    >
+      <ng-table-icon aria-hidden="true" name="download"/>
+      {{ table.effectiveLabels().exportButton }}
+    </button>
+
+    <ng-table-menu #exportMenu [panelLabel]="table.effectiveLabels().exportButton" class="ngt-export-menu-panel" panelRole="dialog">
+      <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- stopPropagation seul : garde le menu ouvert, rien d'interactif -->
+      <div (click)="$event.stopPropagation()" class="export-menu-body">
+        <p class="export-menu-title">{{ table.effectiveLabels().exportDialogTitle }}</p>
+
+        <div class="export-range-row">
+          <label class="export-range-field">
+            <span>{{ table.effectiveLabels().exportFromPage }}</span>
+            <input
+              (input)="table.exporting.exportFromPage.set($any($event.target).valueAsNumber || 1)"
+              [max]="table.exporting.exportTotalPages()"
+              [value]="table.exporting.exportFromPage()"
+              class="export-range-input"
+              min="1"
+              type="number"
+            />
+          </label>
+          <label class="export-range-field">
+            <span>{{ table.effectiveLabels().exportToPage }}</span>
+            <input
+              (input)="table.exporting.exportToPage.set($any($event.target).valueAsNumber || 1)"
+              [max]="table.exporting.exportTotalPages()"
+              [value]="table.exporting.exportToPage()"
+              class="export-range-input"
+              min="1"
+              type="number"
+            />
+          </label>
+        </div>
+
+        <button (click)="table.exporting.confirmExportDialog()" class="export-confirm-btn" ngt-flat-button type="button">
+          <ng-table-icon aria-hidden="true" name="download"/>
+          {{ table.effectiveLabels().exportConfirm }}
+        </button>
+      </div>
+    </ng-table-menu>
+  }
+</div>

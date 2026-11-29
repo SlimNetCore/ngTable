@@ -10,6 +10,11 @@ import {formatRangeValue} from '../filter-matching';
 import type {NgTableColumn, NgTableFilterConfig, NgTableFilterOption} from '../ng-table.models';
 import {GLOBAL_SEARCH_KEY} from './internals';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableColumnLayout} from './table-column-layout';
+import type {TableData} from './table-data';
+import type {TablePaging} from './table-paging';
+import type {TableQueryState} from './table-query-state';
+import type {TableViewport} from './table-viewport';
 
 /** Filtres à choix discret : appliqués immédiatement, jamais debouncés. */
 const DISCRETE_FILTER_TYPES: ReadonlySet<ColumnFilterType> = new Set<ColumnFilterType>([
@@ -20,9 +25,22 @@ const DISCRETE_FILTER_TYPES: ReadonlySet<ColumnFilterType> = new Set<ColumnFilte
   'range',
 ]);
 
+/** Ce que `TableFiltering` lit de la table et des autres classes de `lib/table/`. */
+export type TableFilteringHost<T> = Pick<
+  NgTableComponent<T>,
+  'advancedFilter' | 'collator' | 'columns' | 'dataMode' | 'effectiveLabels' | 'filterDebounceMs' | 'filters' | 'filtersChange' |
+  'globalSearch' | 'globalSearchChange' | 'inlineFilterColumnIds' | 'inlineFilters' | 'quietRepeat'
+> & {
+  readonly columnLayout: Pick<TableColumnLayout<T>, 'visibleColumnsUnordered'>;
+  readonly data: Pick<TableData<T>, 'releaseSearchCache' | 'searchCacheTimer' | 'sourceRows'>;
+  readonly paging: Pick<TablePaging<T>, 'displayedRows'>;
+  readonly query: Pick<TableQueryState<T>, 'onQueryStateChanged'>;
+  readonly viewport: Pick<TableViewport<T>, 'startScrollTracking' | 'stopScrollTracking'>;
+};
+
 /** Filtres de colonne, recherche globale et filtre avancé. */
 export class TableFiltering<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableFilteringHost<T>) {}
 
   readonly columnFilters = signal<Record<string, string>>({});
 

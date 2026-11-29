@@ -4,9 +4,12 @@ import type {NgTableColumn} from '../ng-table.models';
 import {defaultRowKey} from './internals';
 import type {NgTableComponent} from '../ng-table.component';
 
+/** Ce que `TableCellCopy` lit de la table et des autres classes de `lib/table/`. */
+export type TableCellCopyHost<T> = Pick<NgTableComponent<T>, 'announce' | 'cellCopied' | 'effectiveLabels'>;
+
 /** Copie de la valeur d'une cellule. */
 export class TableCellCopy<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableCellCopyHost<T>) {}
 
   private readonly copiedCellKey = signal<string | null>(null);
 

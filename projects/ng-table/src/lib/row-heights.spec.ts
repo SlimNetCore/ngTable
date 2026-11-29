@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {computeVariableLayout, HeightIndex, mostCommonHeight, variableScrollTop} from './row-heights';
+import {compressedScrollTop, compressedTrueTop, computeCompressedLayout, computeVariableLayout, HeightIndex, isScrollCompressed, mostCommonHeight, variableScrollTop} from './row-heights';
 import {computeVirtualLayout} from './virtual-window';
 
 const random = (seed: number) => () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
@@ -143,5 +143,79 @@ describe('row-heights', () => {
     expect(mostCommonHeight([36.5, 36.4, 36.6])).toBe(36.5);
     expect(mostCommonHeight([100, 48]), 'égalité : la plus petite').toBe(48);
     expect(mostCommonHeight([])).toBe(0);
+  });
+
+  describe('barre comprimée : distance réelle et position de la barre', () => {
+    // 1 000 000 de lignes de 48 px : 48 000 000 px de liste pour 15 000 000 px de barre.
+    const MAX = 15_000_000;
+    const viewport = 400;
+    const million = () => new HeightIndex(1_000_000, 48);
+
+    it('une liste n’est comprimée qu’au-delà de la hauteur maximale', () => {
+      expect(isScrollCompressed(new HeightIndex(1000, 48))).toBe(false);
+      expect(isScrollCompressed(million())).toBe(true);
+      // Sous le seuil par le nombre de lignes, au-dessus par les détails dépliés.
+      const nearly = new HeightIndex(312_000, 48);
+      expect(isScrollCompressed(nearly)).toBe(false);
+      for (let i = 0; i < 100; i++) {
+        nearly.set(i, 5000);
+      }
+      expect(isScrollCompressed(nearly)).toBe(true);
+    });
+
+    it('la tranche suit la distance réelle ; les espacements la placent sous la position de la barre', () => {
+      const heights = million();
+      // Ligne 500 000 en haut de la zone : 24 000 000 px réels, barre à mi-course.
+      const trueTop = 500_000 * 48;
+      const scrollTop = compressedScrollTop(heights, trueTop, viewport);
+      expect(scrollTop).toBeCloseTo(((MAX - viewport) * trueTop) / (48_000_000 - viewport), 3);
+      const layout = computeCompressedLayout(heights, trueTop, scrollTop, viewport);
+      expect(layout.start).toBeLessThanOrEqual(500_000);
+      expect(layout.end).toBeGreaterThan(500_000 + viewport / 48);
+      // La ligne 500 000 tombe exactement en haut de la zone : espacement + lignes rendues au-dessus = position de la barre.
+      expect(layout.top + (500_000 - layout.start) * 48).toBeCloseTo(scrollTop, 3);
+      expect(layout.top + (layout.end - layout.start) * 48 + layout.bottom).toBeCloseTo(MAX, 3);
+    });
+
+    it('pixel pour pixel : 100 px de plus des deux côtés déplacent le contenu de 100 px, pas de 320', () => {
+      const heights = million();
+      const trueTop = 500_000 * 48;
+      const scrollTop = compressedScrollTop(heights, trueTop, viewport);
+      const before = computeCompressedLayout(heights, trueTop, scrollTop, viewport);
+      const after = computeCompressedLayout(heights, trueTop + 100, scrollTop + 100, viewport);
+      // Position à l'écran de la ligne 500 000 : espacement + lignes au-dessus d'elle, moins la position de la barre.
+      const onScreen = (layout: typeof before, top: number) => layout.top + (500_000 - layout.start) * 48 - top;
+      expect(onScreen(before, scrollTop)).toBeCloseTo(0, 3);
+      expect(onScreen(after, scrollTop + 100)).toBeCloseTo(-100, 3);
+    });
+
+    it('un détail déplié se parcourt en entier : la ligne reste en haut de la zone tant qu’on n’a pas défilé sa hauteur', () => {
+      const heights = million();
+      heights.set(500_000, 48 + 830); // ligne et sa fiche
+      const top = heights.offsetOf(500_000);
+      const scrollTop = compressedScrollTop(heights, top, viewport);
+      for (const moved of [0, 200, 400, 800]) {
+        const layout = computeCompressedLayout(heights, top + moved, scrollTop + moved, viewport);
+        const rowTopOnScreen = layout.top + (heights.offsetOf(500_000) - heights.offsetOf(layout.start)) - (scrollTop + moved);
+        expect(rowTopOnScreen, `après ${moved} px`).toBeCloseTo(-moved, 3);
+        expect(layout.start).toBeLessThanOrEqual(500_000);
+        expect(layout.end).toBeGreaterThan(500_000);
+      }
+      // Au-delà de sa hauteur, la ligne suivante arrive en haut.
+      const next = computeCompressedLayout(heights, top + 878, scrollTop + 878, viewport);
+      expect(next.top + (heights.offsetOf(500_001) - heights.offsetOf(next.start)) - (scrollTop + 878)).toBeCloseTo(0, 3);
+    });
+
+    it('les deux bouts de la barre sont les deux bouts de la liste', () => {
+      const heights = million();
+      expect(compressedTrueTop(heights, 0, viewport)).toBe(0);
+      expect(compressedTrueTop(heights, MAX - viewport, viewport)).toBe(48_000_000 - viewport);
+      expect(compressedScrollTop(heights, 48_000_000 - viewport, viewport)).toBe(MAX - viewport);
+      const end = computeCompressedLayout(heights, 48_000_000 - viewport, MAX - viewport, viewport);
+      expect(end.end).toBe(1_000_000);
+      expect(end.bottom).toBeCloseTo(0, 3);
+      // Position réelle au-delà de la fin (liste qui vient de rétrécir) : ramenée à la dernière zone.
+      expect(computeCompressedLayout(heights, 99_000_000, MAX - viewport, viewport).end).toBe(1_000_000);
+    });
   });
 });

@@ -104,6 +104,43 @@ export function buildConsecutiveGroups<T>(rows: T[], column: NgTableColumn<T>): 
 }
 
 /**
+ * Mode `remote`, plusieurs niveaux : arbre des groupes formés par les lignes CONSÉCUTIVES de mêmes valeurs, dans
+ * l'ordre reçu (le serveur trie par les colonnes de regroupement, dans l'ordre des niveaux). Mêmes clés que
+ * `buildGroupTree` : celle d'un sous-groupe est le chemin complet depuis le premier niveau.
+ */
+export function buildConsecutiveGroupTree<T>(rows: T[], columns: readonly NgTableColumn<T>[]): RowGroup<T>[] {
+  const roots: RowGroup<T>[] = [];
+  let chain: RowGroup<T>[] = [];
+  for (const row of rows) {
+    const values = columns.map((column) => column.valueAccessor(row));
+    const keys = values.map(groupKeyOf);
+    let kept = 0;
+    while (kept < chain.length && chain[kept].rawKey === keys[kept]) {
+      kept++;
+    }
+    chain = chain.slice(0, kept);
+    for (let depth = kept; depth < columns.length; depth++) {
+      const parent = chain[depth - 1];
+      const group: RowGroup<T> = {
+        key: parent ? parent.key + GROUP_PATH_SEPARATOR + keys[depth] : keys[depth],
+        rawKey: keys[depth],
+        depth,
+        column: columns[depth],
+        value: values[depth],
+        rows: [],
+        ...(depth + 1 < columns.length ? {children: []} : {}),
+      };
+      (parent ? parent.children! : roots).push(group);
+      chain.push(group);
+    }
+    for (const group of chain) {
+      group.rows.push(row);
+    }
+  }
+  return roots;
+}
+
+/**
  * Regroupe sur plusieurs niveaux : le premier niveau comme `buildGroups`, puis chaque groupe est lui-même regroupé par la
  * colonne suivante (croissant). Les lignes d'un groupe gardent l'ordre d'entrée ; chaque groupe porte toutes ses lignes
  * (descendantes comprises) pour le compte et les agrégats, et ses sous-groupes dans `children`.
@@ -223,70 +260,178 @@ export function computeAggregate<T>(column: NgTableColumn<T>, rows: readonly T[]
 
 /** Résumé serveur d'un groupe, réduit à ce que le placement utilise. */
 export interface RemoteGroupSummaryLike {
+  /** Valeur du groupe à son niveau (pas le chemin). */
   key: string;
   count?: number;
+  /** Sous-groupes (niveau suivant), dans l'ordre ; absents sur le dernier niveau et sous un groupe replié. */
+  children?: readonly RemoteGroupSummaryLike[] | null;
+}
+
+/** Résumés serveur de tous les niveaux, par clé complète (chemin depuis le premier niveau). */
+export function remoteSummariesByPath<S extends RemoteGroupSummaryLike>(summaries: readonly S[]): Map<string, S> {
+  const byPath = new Map<string, S>();
+  const visit = (list: readonly S[], parentKey: string | null) => {
+    for (const summary of list) {
+      const key = parentKey === null ? summary.key : parentKey + GROUP_PATH_SEPARATOR + summary.key;
+      byPath.set(key, summary);
+      if (summary.children?.length) {
+        visit(summary.children as readonly S[], key);
+      }
+    }
+  };
+  visit(summaries, null);
+  return byPath;
 }
 
 /**
- * Mode `remote` avec groupes repliables : éléments d'une page renvoyée par le serveur.
+ * Mode `remote` : nombre de lignes que le serveur pagine, c'est-à-dire celles des groupes dépliés. Un groupe replié
+ * ne compte pour rien, à quelque niveau qu'il soit ; un groupe déplié compte pour ses sous-groupes s'ils sont connus,
+ * pour son propre compte sinon.
+ */
+export function remoteExpandedRowCount(summaries: readonly RemoteGroupSummaryLike[], collapsedKeys: ReadonlySet<string>): number {
+  const around = collapsedAncestors(collapsedKeys);
+  const count = (list: readonly RemoteGroupSummaryLike[], parentKey: string | null): number => {
+    let total = 0;
+    for (const summary of list) {
+      // Sans rien de replié, le compte d'un groupe suffit : inutile de composer sa clé ni de le parcourir.
+      if (collapsedKeys.size === 0 && summary.count !== undefined) {
+        total += summary.count;
+        continue;
+      }
+      const key = parentKey === null ? summary.key : parentKey + GROUP_PATH_SEPARATOR + summary.key;
+      if (!collapsedKeys.has(key)) {
+        total += mustDescend(summary, key, around) ? count(summary.children!, key) : (summary.count ?? 0);
+      }
+    }
+    return total;
+  };
+  return count(summaries, null);
+}
+
+/**
+ * Clés des groupes qui contiennent un groupe replié (ses parents, à tous les niveaux). Les autres groupes dépliés
+ * comptent pour leur nombre de lignes, sans qu'on ait à parcourir leurs sous-groupes : avec des milliers de
+ * sous-groupes et quelques groupes repliés, on ne visite que les chemins qui mènent à ces derniers.
+ */
+function collapsedAncestors(collapsedKeys: ReadonlySet<string>): Set<string> {
+  const around = new Set<string>();
+  for (const key of collapsedKeys) {
+    for (let cut = key.indexOf(GROUP_PATH_SEPARATOR); cut !== -1; cut = key.indexOf(GROUP_PATH_SEPARATOR, cut + 1)) {
+      around.add(key.slice(0, cut));
+    }
+  }
+  return around;
+}
+
+/** Faut-il parcourir les sous-groupes de ce groupe déplié ? Seulement s'il en contient un replié, ou s'il n'a pas de compte. */
+function mustDescend(summary: RemoteGroupSummaryLike, key: string, around: ReadonlySet<string>): boolean {
+  return !!summary.children?.length && (summary.count === undefined || around.has(key));
+}
+
+/**
+ * Mode `remote`, plusieurs niveaux : un groupe déplié dont on ne connaît pas les sous-groupes ? Le serveur ne détaille
+ * pas un groupe replié ; quand on le déplie, il faut lui redemander les résumés. Dans tous les autres cas (changer de
+ * page, replier, déplier un groupe déjà détaillé), ceux qu'on a suffisent.
+ */
+export function remoteSubgroupsMissing(summaries: readonly RemoteGroupSummaryLike[], collapsedKeys: ReadonlySet<string>, levelCount: number): boolean {
+  const missing = (list: readonly RemoteGroupSummaryLike[], parentKey: string | null, depth: number): boolean =>
+    depth < levelCount - 1 &&
+    list.some((summary) => {
+      const key = parentKey === null ? summary.key : parentKey + GROUP_PATH_SEPARATOR + summary.key;
+      if (collapsedKeys.has(key)) {
+        return false;
+      }
+      return summary.children?.length ? missing(summary.children, key, depth + 1) : (summary.count ?? 0) > 0;
+    });
+  return missing(summaries, null, 0);
+}
+
+/**
+ * Mode `remote` avec groupes repliables : éléments d'une page renvoyée par le serveur, sur un ou plusieurs niveaux.
  *
  * Contrat : le serveur exclut de la pagination les lignes des groupes repliés (un groupe
- * replié n'occupe aucune ligne), et fournit la liste ORDONNÉE de tous les groupes avec
- * leur nombre de lignes. La position d'un groupe replié dans la liste complète est donc
- * connue : le nombre de lignes des groupes dépliés qui le précèdent. Il est affiché sur
- * la page qui contient cette position (la dernière page s'il est en fin de liste).
+ * replié n'occupe aucune ligne), et fournit l'arbre ORDONNÉ des groupes avec leur nombre de
+ * lignes (les sous-groupes d'un groupe replié ne sont pas nécessaires). La position d'un groupe
+ * replié dans la liste complète est donc connue : le nombre de lignes des groupes dépliés qui le
+ * précèdent. Il est affiché sur la page qui contient cette position (la dernière page s'il est en
+ * fin de liste), précédé des en-têtes de ses groupes parents s'ils ne sont pas déjà affichés.
  *
  * `pageStart` / `pageEnd` : bornes de la page en lignes (`pageEnd` = Infinity sans pagination).
  */
 export function remoteGroupedPage<T>(
   rows: T[],
-  column: NgTableColumn<T>,
+  columns: NgTableColumn<T> | readonly NgTableColumn<T>[],
   summaries: readonly RemoteGroupSummaryLike[],
   collapsedKeys: ReadonlySet<string>,
   pageStart: number,
   pageEnd: number,
 ): (T | NgTableGroupRow<T>)[] {
-  const totalExpanded = summaries.reduce((total, summary) => total + (collapsedKeys.has(summary.key) ? 0 : (summary.count ?? 0)), 0);
+  const levels: readonly NgTableColumn<T>[] = Array.isArray(columns) ? columns : [columns as NgTableColumn<T>];
+  const tree = buildConsecutiveGroupTree(rows, levels);
+  // Un même groupe doit être le même objet pour les lignes et pour les groupes repliés : c'est ce qui évite de
+  // répéter l'en-tête d'un parent commun.
+  const known = new Map(flattenGroups(tree).map((group) => [group.key, group] as const));
+  const groupFor = (key: string, rawKey: string, depth: number): RowGroup<T> => {
+    let group = known.get(key);
+    if (!group) {
+      group = {key, rawKey, depth, column: levels[depth], value: rawKey, rows: []};
+      known.set(key, group);
+    }
+    return group;
+  };
 
-  // Groupes repliés de cette page, avec l'index (dans la page) de la ligne qu'ils précèdent.
-  const placements: { index: number; group: RowGroup<T> }[] = [];
-  let position = 0;
-  for (const summary of summaries) {
-    if (!collapsedKeys.has(summary.key)) {
-      position += summary.count ?? 0;
-      continue;
-    }
-    const onThisPage = position >= pageStart && (position < pageEnd || position === totalExpanded);
-    if (onThisPage) {
-      placements.push({index: position - pageStart, group: {key: summary.key, value: summary.key, rows: []}});
-    }
+  // Groupes repliés de cette page, avec l'index (dans la page) de la ligne qu'ils précèdent. Rien de replié : rien
+  // à placer, on ne parcourt pas les résumés (un regroupement fin en compte des milliers).
+  const placements: {index: number; path: RowGroup<T>[]}[] = [];
+  if (collapsedKeys.size > 0) {
+    const totalExpanded = remoteExpandedRowCount(summaries, collapsedKeys);
+    const around = collapsedAncestors(collapsedKeys);
+    let position = 0;
+    const visit = (list: readonly RemoteGroupSummaryLike[], ancestors: RowGroup<T>[], parentKey: string | null) => {
+      for (const summary of list) {
+        if (position >= pageEnd && pageEnd < totalExpanded) {
+          return; // au-delà de la page, et ce n'est pas la dernière : plus rien à placer
+        }
+        const key = parentKey === null ? summary.key : parentKey + GROUP_PATH_SEPARATOR + summary.key;
+        if (collapsedKeys.has(key)) {
+          if (position >= pageStart && (position < pageEnd || position === totalExpanded)) {
+            placements.push({index: position - pageStart, path: [...ancestors, groupFor(key, summary.key, ancestors.length)]});
+          }
+        } else if (mustDescend(summary, key, around)) {
+          visit(summary.children!, [...ancestors, groupFor(key, summary.key, ancestors.length)], key);
+        } else {
+          position += summary.count ?? 0;
+        }
+      }
+    };
+    visit(summaries, [], null);
   }
 
-  const items: (T | NgTableGroupRow<T>)[] = [];
+  const units: GroupedUnit<T>[] = [];
   let next = 0;
   const flushCollapsedBefore = (index: number) => {
     while (next < placements.length && placements[next].index <= index) {
-      items.push(new NgTableGroupRow(placements[next].group, true));
-      next++;
+      const path = placements[next++].path;
+      units.push({kind: 'collapsed', group: path[path.length - 1], path});
     }
   };
-
   let rowIndex = 0;
-  for (const group of buildConsecutiveGroups(rows, column)) {
-    flushCollapsedBefore(rowIndex);
-    items.push(new NgTableGroupRow(group, false));
-    for (const row of group.rows) {
-      items.push(row);
-      rowIndex++;
+  let leaf: RowGroup<T> | null = null;
+  for (const unit of groupedUnits(tree, new Set<string>())) {
+    if (unit.group !== leaf) {
+      flushCollapsedBefore(rowIndex); // seulement entre deux groupes : un groupe n'est jamais coupé par un en-tête
+      leaf = unit.group;
     }
+    units.push(unit);
+    rowIndex++;
   }
   flushCollapsedBefore(Number.POSITIVE_INFINITY);
-  return items;
+  return withGroupHeaders(units);
 }
 
 /**
  * En-têtes de groupe « ouverts » juste avant la position `start` : celui du groupe auquel appartient l'élément
- * `start`, précédé de ses groupes parents. `headers` liste les en-têtes de la liste affichée (position et niveau),
+ * `start`, précédé de ses groupes parents (ses seuls parents quand cet élément est lui-même un en-tête). `headers` liste les en-têtes de la liste affichée (position et niveau),
  * dans l'ordre. Renvoie leurs positions, du niveau le plus haut au plus profond.
  *
  * Sert à garder l'en-tête du groupe courant à l'écran en défilement virtuel, alors que sa ligne est sortie de la
@@ -304,7 +449,9 @@ export function openGroupHeaders(headers: readonly {index: number; depth: number
     }
   }
   const chain: number[] = [];
-  let wanted = Number.POSITIVE_INFINITY;
+  // L'élément `start` est lui-même un en-tête : seuls ses groupes parents sont ouverts au-dessus de lui. L'en-tête
+  // d'un groupe voisin de même niveau (déplié ou replié) n'a pas à rester collé : il se superposerait à celui-ci.
+  let wanted = low < headers.length && headers[low].index === start ? headers[low].depth : Number.POSITIVE_INFINITY;
   for (let i = low - 1; i >= 0 && wanted > 0; i--) {
     if (headers[i].depth < wanted) {
       chain.push(headers[i].index);

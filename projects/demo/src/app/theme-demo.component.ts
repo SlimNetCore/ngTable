@@ -1,5 +1,6 @@
 import {ChangeDetectionStrategy, Component, computed, effect, signal} from '@angular/core';
 import {NG_TABLE_TOKENS, NgTableColumn, NgTableComponent, NgTableToken} from '@sbourahla/ng-table';
+import {CommandeFicheComponent} from './commande-fiche.component';
 import {Commande, generateCommandes, STATUT_LABELS} from './demo-data';
 import {contrast, parseTokenCss, toHex, withAlpha} from './theme-colors';
 
@@ -71,7 +72,7 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
  */
 @Component({
   selector: 'app-theme-demo',
-  imports: [NgTableComponent],
+  imports: [NgTableComponent, CommandeFicheComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -80,6 +81,11 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
       grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
       gap: 16px;
       align-items: start;
+    }
+
+    /* Réglages repliés : l'aperçu prend toute la largeur. */
+    .layout--large {
+      grid-template-columns: minmax(0, 1fr);
     }
 
     @media (max-width: 1000px) {
@@ -309,9 +315,9 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
       Vos réglages sont gardés dans ce navigateur.
     </p>
 
-    <div class="layout">
+    <div [class.layout--large]="!reglagesVisibles()" class="layout">
       <!-- ---------------------------------------------------------------- réglages -->
-      <div class="demo-card panel">
+      <div [hidden]="!reglagesVisibles()" class="demo-card panel" id="reglages-theme">
         <h2>Régler le thème</h2>
         <div aria-label="Thème réglé" class="bar" role="group">
           <button (click)="mode.set('light')" [attr.aria-pressed]="mode() === 'light'" type="button">Thème clair</button>
@@ -321,10 +327,13 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
         <div class="bar">
           <label>
             <span class="hint">Partir d'un thème tout fait&nbsp;: </span>
-            <select (change)="applyPreset($any($event.target).value); $any($event.target).value = ''" aria-label="Thème tout fait">
-              <option value="">Choisir…</option>
+            <!-- La liste montre le thème en cours ; dès qu'un jeton est réglé à la main, elle dit « Personnalisé ». -->
+            <select (change)="applyPreset($any($event.target).value)" aria-label="Thème tout fait">
+              @if (currentPreset() === '') {
+                <option selected value="">Personnalisé</option>
+              }
               @for (preset of presets; track preset.name) {
-                <option [value]="preset.name">{{ preset.name }}</option>
+                <option [selected]="preset.name === currentPreset()" [value]="preset.name">{{ preset.name }}</option>
               }
             </select>
           </label>
@@ -367,7 +376,27 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
         <div class="demo-card">
           <h2>Aperçu ({{ mode() === 'dark' ? 'thème sombre' : 'thème clair' }})</h2>
           <div class="bar">
-            <button (click)="compact.set(!compact())" [attr.aria-pressed]="compact()" type="button">Densité compacte</button>
+            <button (click)="reglagesVisibles.set(!reglagesVisibles())" [attr.aria-expanded]="reglagesVisibles()" aria-controls="reglages-theme" type="button">
+              {{ reglagesVisibles() ? 'Masquer les réglages' : 'Afficher les réglages' }}
+            </button>
+            <label>
+              Densité
+              <select (change)="density.set($any($event.target).value)" [value]="density()" aria-label="Densité">
+                <option value="compact">Compacte</option>
+                <option selected value="default">Normale</option>
+                <option value="comfortable">Aérée</option>
+              </select>
+            </label>
+            <label>
+              Détail
+              <select (change)="detailMode.set($any($event.target).value)" [value]="detailMode()" aria-label="Affichage du détail">
+                <option selected value="panel">Panneau latéral</option>
+                <option value="row">Sous la ligne (grille)</option>
+                <option value="none">Aucun</option>
+              </select>
+            </label>
+            <button (click)="cards.set(!cards())" [attr.aria-pressed]="cards()" type="button">Cartes quand la grille est étroite</button>
+            <button (click)="retenirLargeur.set(!retenirLargeur())" [attr.aria-pressed]="retenirLargeur()" type="button">Retenir la largeur du panneau</button>
             <button (click)="grouped.set(!grouped())" [attr.aria-pressed]="grouped()" type="button">Regrouper par statut</button>
           </div>
           <!-- Les jetons sont posés sur la table elle-même : ils priment sur ceux du thème sombre, déclarés sur le même élément. -->
@@ -375,7 +404,12 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
             <ng-table
               [ariaLabel]="'Aperçu du thème'"
               [columns]="columns"
-              [density]="compact() ? 'compact' : 'default'"
+              [density]="density()"
+              [detailRowAccordion]="true"
+              [detailRowMode]="detailMode() === 'row' ? 'row' : 'panel'"
+              [detailRowTemplate]="detailMode() === 'none' ? null : detailTpl"
+              [mobileLayout]="cards() ? 'cards' : 'table'"
+              [detailPanelStorageKey]="retenirLargeur() ? 'ng-table-demo-theme-detail-panel' : null"
               [globalSearchEnabled]="true"
               [groupBy]="grouped() ? 'statut' : null"
               [paginator]="true"
@@ -387,6 +421,15 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
               [theme]="mode()"
             />
           </div>
+          <p class="hint">
+            Ouvrez une ligne par son chevron : le détail s'affiche dans le panneau, que vous pouvez élargir en tirant son bord
+            gauche ou agrandir. Avec « Cartes », la grille passe en cartes dès qu'il lui reste 600 px ou moins. « Retenir la
+            largeur » l'écrit dans le stockage local de ce navigateur (<code>detailPanelStorageKey</code>) ; sans, rien n'est stocké.
+          </p>
+          <!-- La fiche n'emploie que les jetons du thème : chaque réglage s'y voit. Encadrée sous la ligne, nue dans le panneau. -->
+          <ng-template #detailTpl let-commande>
+            <app-commande-fiche [commande]="commande" [encadree]="detailMode() === 'row'"/>
+          </ng-template>
         </div>
 
         <div class="demo-card">
@@ -395,7 +438,7 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
             Un texte demande un rapport d'au moins 4,5 pour 1 avec son fond ; un contour de champ ou un indicateur de focus,
             3 pour 1. Calculé sur les valeurs en cours du thème {{ mode() === 'dark' ? 'sombre' : 'clair' }}.
           </p>
-          <table class="checks">
+          <div aria-label="Contrastes du thème" role="region" style="overflow-x: auto; max-width: 100%" tabindex="0"><table class="checks">
             <thead>
               <tr><th scope="col">Ce qui est contrôlé</th><th scope="col">Rapport</th><th scope="col">Seuil</th><th scope="col">Verdict</th><th scope="col">Échantillon</th></tr>
             </thead>
@@ -425,7 +468,7 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
                 </tr>
               }
             </tbody>
-          </table>
+          </table></div>
           <p aria-live="polite" class="status">{{ failingCount() === 0 ? 'Tous les contrastes contrôlés sont conformes.' : failingCount() + ' contraste(s) insuffisant(s).' }}</p>
         </div>
 
@@ -462,7 +505,11 @@ export class ThemeDemoComponent {
   protected readonly mode = signal<Mode>('light');
   protected readonly query = signal('');
   protected readonly derive = signal(true);
-  protected readonly compact = signal(false);
+  protected readonly density = signal<'default' | 'compact' | 'comfortable'>('default');
+  protected readonly detailMode = signal<'panel' | 'row' | 'none'>('panel');
+  protected readonly cards = signal(true);
+  protected readonly retenirLargeur = signal(true);
+  protected readonly reglagesVisibles = signal(true);
   protected readonly grouped = signal(false);
   protected readonly scope = signal<'root' | 'class'>('root');
   protected readonly status = signal('');
@@ -566,6 +613,16 @@ export class ThemeDemoComponent {
     this.overrides.update((current) => ({...current, [this.mode()]: {}}));
     this.status.set('Thème rétabli.');
   }
+
+  /** Thème tout fait dont les réglages sont exactement ceux en cours, en clair et en sombre ; `''` s'il n'y en a pas. */
+  protected readonly currentPreset = computed(() => {
+    const same = (a: Record<string, string>, b: Record<string, string>): boolean => {
+      const keys = Object.keys(a);
+      return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+    };
+    const current = this.overrides();
+    return PRESETS.find((preset) => same(preset.light, current.light) && same(preset.dark, current.dark))?.name ?? '';
+  });
 
   protected applyPreset(name: string): void {
     const preset = PRESETS.find((candidate) => candidate.name === name);

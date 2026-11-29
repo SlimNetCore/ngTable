@@ -2,10 +2,20 @@ import {effect, untracked} from '@angular/core';
 import {NgTableRowTransaction, NgTableTransactionResult, RowUpdate} from '../live-rows';
 import type {NgTableColumn} from '../ng-table.models';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableData} from './table-data';
+
+/** Ce que `TableLiveUpdates` lit de la table et des autres classes de `lib/table/`. */
+export type TableLiveUpdatesHost<T> = Pick<
+  NgTableComponent<T>,
+  'announce' | 'asyncTransactionWaitMillis' | 'asyncTransactionsFlushed' | 'columns' | 'dataMode' | 'effectiveLabels' | 'flashCells' |
+  'flashDurationMs' | 'liveUpdatesPaused'
+> & {
+  readonly data: Pick<TableData<T>, 'dataVersion' | 'rowKey' | 'syncedStore'>;
+};
 
 /** Mises à jour en direct : transactions, file d'attente, surbrillance des cellules modifiées. */
 export class TableLiveUpdates<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableLiveUpdatesHost<T>) {}
 
   /** Voir `NgTableComponent.applyTransaction`. */
   applyTransaction(transaction: NgTableRowTransaction<T>): NgTableTransactionResult<T> {

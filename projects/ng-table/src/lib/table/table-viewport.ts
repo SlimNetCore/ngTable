@@ -1,11 +1,41 @@
 import {afterRenderEffect, computed, effect, signal, Signal, untracked} from '@angular/core';
-import {computeVariableLayout, HeightIndex, mostCommonHeight, variableScrollTop} from '../row-heights';
+import {
+  compressedScrollTop,
+  compressedTrueTop,
+  computeCompressedLayout,
+  computeVariableLayout,
+  HeightIndex,
+  isScrollCompressed,
+  mostCommonHeight,
+  variableScrollTop,
+} from '../row-heights';
 import {computeVirtualLayout, scrollTopForIndex, VirtualLayout, VirtualRange} from '../virtual-window';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableColumnLayout} from './table-column-layout';
+import type {TableData} from './table-data';
+import type {TableFiltering} from './table-filtering';
+import type {TableGrouping} from './table-grouping';
+import type {TablePaging} from './table-paging';
+import type {TableRemoteBlocks} from './table-remote-blocks';
+import type {TableRender} from './table-render';
+
+/** Ce que `TableViewport` lit de la table et des autres classes de `lib/table/`. */
+export type TableViewportHost<T> = Pick<
+  NgTableComponent<T>,
+  'destroyRef' | 'maxHeight' | 'pinnedBottomRows' | 'pinnedTopRows' | 'stickyHeader' | 'tableElement' | 'tableWrapElement' | 'virtualScroll'
+> & {
+  readonly columnLayout: Pick<TableColumnLayout<T>, 'columnVirtualization' | 'scrollLeft' | 'viewportWidth'>;
+  readonly data: Pick<TableData<T>, 'searchCacheTimer'>;
+  readonly filtering: Pick<TableFiltering<T>, 'requestFilterPositionUpdate'>;
+  readonly grouping: Pick<TableGrouping<T>, 'stickyGroupExtras'>;
+  readonly paging: Pick<TablePaging<T>, 'pageItems'>;
+  readonly remote: Pick<TableRemoteBlocks<T>, 'blockCache' | 'blockMode' | 'blockVersion' | 'displayCount' | 'listEpoch'>;
+  readonly render: Pick<TableRender<T>, 'tableRows' | 'totals'>;
+};
 
 /** Zone de défilement : position, hauteurs mesurées, fenêtre du défilement virtuel. */
 export class TableViewport<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableViewportHost<T>) {}
 
   /** Défilement virtuel effectif : demandé, ou imposé par le modèle par blocs. */
   readonly virtualActive = computed(() => this.table.virtualScroll() || this.table.remote.blockMode());
@@ -40,19 +70,110 @@ export class TableViewport<T> {
     const heights = this.rowHeights();
     if (heights) {
       this.rowHeightsVersion();
+      if (isScrollCompressed(heights)) {
+        return computeCompressedLayout(heights, this.trueTop(), this.scrollTop(), this.rowsViewport());
+      }
       return computeVariableLayout(heights, this.scrollTop(), this.viewportHeight());
     }
     return computeVirtualLayout(this.virtualCount(), this.scrollTop(), this.viewportHeight(), this.rowHeight());
   });
 
   /**
+   * Barre comprimée (liste plus haute que la hauteur maximale de défilement) : distance réellement parcourue dans la
+   * liste, en pixels de lignes. Elle avance pixel pour pixel sous la molette, le doigt ou le clavier, et en proportion
+   * quand on tire le curseur de la barre. Sans compression, elle vaut la position de la barre.
+   */
+  readonly trueTop = signal(0);
+
+  /**
+   * Hauteur où les lignes se voient : la zone moins l'en-tête de colonnes et la ligne de totaux, qui restent collés
+   * par-dessus. C'est elle qui compte pour une barre comprimée : la dernière ligne doit s'arrêter au bas de la zone,
+   * pas derrière la ligne de totaux, et la première sous l'en-tête.
+   */
+  private rowsViewport(): number {
+    const height = this.viewportHeight();
+    return height > 0 ? Math.max(1, height - this.pinHeaderOffset() - this.pinFooterOffset()) : 0;
+  }
+
+  /** Dernière position de la barre vue par `onTableWrapScroll` : la suivante se lit par différence. */
+  private lastNativeTop = 0;
+
+  /** Jusqu'à cet instant, un défilement vient d'un geste (molette, doigt, clavier) et se suit pixel pour pixel. */
+  private gestureUntil = 0;
+
+  /** L'utilisateur fait défiler par un geste : la liste le suit au pixel, quelle que soit sa longueur. */
+  private readonly onScrollGesture = (event: Event): void => {
+    this.gestureUntil = performance.now() + (event.type === 'touchmove' ? 1500 : 300);
+  };
+
+  /** Écoute, hors Angular et sans bloquer le défilement, les gestes qui font défiler la zone. */
+  trackScrollGestures(): void {
+    effect((onCleanup) => {
+      const wrap: HTMLElement | undefined = this.table.tableWrapElement()?.nativeElement;
+      if (!wrap || !this.virtualActive()) {
+        return;
+      }
+      const types = ['wheel', 'touchmove', 'keydown'] as const;
+      types.forEach((type) => wrap.addEventListener(type, this.onScrollGesture, {passive: true}));
+      onCleanup(() => types.forEach((type) => wrap.removeEventListener(type, this.onScrollGesture)));
+    });
+  }
+
+  /**
+   * La table vient de placer la barre elle-même (retour en haut, saut vers un repère) : la distance réelle se déduit
+   * de cette position, en proportion si la barre est comprimée.
+   */
+  jumpToScrollTop(top: number): void {
+    const heights = this.rowHeights();
+    this.lastNativeTop = top;
+    this.trueTop.set(heights && isScrollCompressed(heights) ? compressedTrueTop(heights, top, this.rowsViewport()) : top);
+    this.scrollTop.set(top);
+  }
+
+  /** Suit une nouvelle position de la barre : met à jour la distance réelle parcourue dans la liste. */
+  private followScroll(top: number, max: number): void {
+    const heights = this.rowHeights();
+    const delta = top - this.lastNativeTop;
+    this.lastNativeTop = top;
+    if (!heights || !isScrollCompressed(heights)) {
+      this.trueTop.set(top);
+      return;
+    }
+    const viewport = this.rowsViewport();
+    const trueMax = Math.max(0, heights.total - (viewport > 0 ? viewport : 800));
+    let next: number;
+    if (top <= 0) {
+      next = 0; // les deux bouts de la barre sont les deux bouts de la liste
+    } else if (top >= max - 1) {
+      next = trueMax;
+    } else if (performance.now() < this.gestureUntil) {
+      next = this.trueTop() + delta; // molette, doigt, clavier : pixel pour pixel
+    } else {
+      // Curseur de la barre : chaque pixel de barre vaut sa part de la liste. Par différence et non d'après la
+      // position absolue : après un passage à la molette, les deux positions ne sont plus en proportion exacte, et
+      // la liste sauterait au premier mouvement du curseur.
+      next = this.trueTop() + delta * (trueMax / Math.max(1, max));
+    }
+    this.trueTop.set(Math.max(0, Math.min(trueMax, next)));
+  }
+
+  /**
    * Hauteurs mesurées des lignes rendues (détail déplié, texte sur plusieurs lignes, en-tête de groupe) : les lignes
    * pas encore vues gardent la hauteur estimée. Repart de zéro quand la liste affichée change (tri, filtre, données) :
-   * les mesures sont rattachées à des positions, qui ne désignent alors plus les mêmes lignes. Pas en modèle par blocs.
+   * les mesures sont rattachées à des positions, qui ne désignent alors plus les mêmes lignes.
+   *
+   * Modèle par blocs : même principe (une ligne détail dépliée allonge la liste).
    */
-  readonly rowHeights = computed(() =>
-    this.virtualActive() && !this.table.remote.blockMode() ? new HeightIndex(this.table.paging.pageItems().length, this.rowHeight()) : null,
-  );
+  readonly rowHeights = computed(() => {
+    if (!this.virtualActive()) {
+      return null;
+    }
+    if (!this.table.remote.blockMode()) {
+      return new HeightIndex(this.table.paging.pageItems().length, this.rowHeight());
+    }
+    this.table.remote.listEpoch();
+    return new HeightIndex(this.virtualCount(), this.rowHeight());
+  });
 
   /** Incrémenté quand une mesure modifie `rowHeights` (l'objet, lui, ne change pas). */
   readonly rowHeightsVersion = signal(0);
@@ -93,7 +214,7 @@ export class TableViewport<T> {
         this.layoutObserved.delete(row);
       }
     }
-    for (const row of [wrap, ...wrap.querySelectorAll('thead > tr, tfoot > tr, tbody > tr:not(.spacer-row)')]) {
+    for (const row of [wrap, ...wrap.querySelectorAll(':scope > table > thead > tr, :scope > table > tfoot > tr, :scope > table > tbody > tr:not(.spacer-row)')]) {
       if (!this.layoutObserved.has(row)) {
         this.layoutObserved.add(row);
         observer.observe(row); // premier appel une fois la mise en page faite : c'est lui qui mesure la ligne entrante
@@ -130,20 +251,27 @@ export class TableViewport<T> {
 
   private measureRowHeights(wrap: HTMLElement, range: VirtualRange | null): number {
     const measured: number[] = [];
+    // Hauteur de la ligne seule, sans la ligne détail qui la suit : c'est elle qui sert d'estimation pour les lignes
+    // pas encore vues. Compter le détail avec ferait de « ligne + détail » la hauteur la plus fréquente dès que la
+    // majorité des lignes rendues sont dépliées (quatre lignes dont trois dépliées), et toute la liste se décalerait.
+    const own: number[] = [];
     let current = -1;
-    for (const row of wrap.querySelectorAll<HTMLElement>('tbody > tr')) {
+    // Les lignes de la grille seulement : un gabarit de détail peut contenir sa propre table, dont les lignes
+    // seraient sinon comptées comme des lignes détail de plus.
+    for (const row of wrap.querySelectorAll<HTMLElement>(':scope > table > tbody > tr')) {
       if (row.classList.contains('spacer-row') || row.hasAttribute('data-ngt-pin') || row.hasAttribute('data-ngt-group-extra')) {
         continue;
       }
       const height = row.getBoundingClientRect().height;
       if (row.classList.contains('data-row') || row.classList.contains('group-row') || row.classList.contains('loading-row')) {
         measured.push(height);
+        own.push(height);
         current = measured.length - 1;
       } else if (current >= 0) {
         measured[current] += height; // ligne détail, actions mobiles : avec la ligne qui précède
       }
     }
-    const usual = mostCommonHeight(measured);
+    const usual = mostCommonHeight(own);
     const heights = this.rowHeights();
     // Les mesures ne valent que si la tranche rendue est bien celle attendue, et l'estimation à jour.
     if (heights && range && measured.length === range.end - range.start && Math.abs(usual - heights.defaultHeight) <= 0.5) {
@@ -189,9 +317,21 @@ export class TableViewport<T> {
       return;
     }
     const heights = this.rowHeights();
+    if (heights && isScrollCompressed(heights)) {
+      // Barre comprimée : la ligne visée donne la distance réelle ; la barre se place en proportion.
+      const target = Math.min(heights.offsetOf(Math.max(0, Math.min(index, heights.count - 1))), Math.max(0, heights.total - (this.rowsViewport() || 800)));
+      const top = compressedScrollTop(heights, target, this.rowsViewport());
+      this.lastNativeTop = top;
+      this.trueTop.set(target);
+      wrap.scrollTop = top;
+      this.scrollTop.set(top);
+      return;
+    }
     const top =
       (heights ? variableScrollTop(heights, index) : null) ??
       scrollTopForIndex(index, this.virtualCount(), this.viewportHeight(), this.rowHeight());
+    this.lastNativeTop = top;
+    this.trueTop.set(top);
     wrap.scrollTop = top;
     this.scrollTop.set(top);
   }
@@ -199,8 +339,7 @@ export class TableViewport<T> {
   /** Nombre d'éléments à faire défiler : total serveur en modèle par blocs, sinon éléments de la page. */
   readonly virtualCount: Signal<number> = computed<number>(() => {
     if (this.table.remote.blockMode()) {
-      this.table.remote.blockVersion();
-      return this.table.remote.blockCache.rowCount;
+      return this.table.remote.displayCount();
     }
     return this.table.paging.pageItems().length;
   });
@@ -233,7 +372,9 @@ export class TableViewport<T> {
       this.table.columnLayout.scrollLeft.set((event.target as HTMLElement).scrollLeft);
     }
     if (this.virtualActive()) {
-      this.scrollTop.set((event.target as HTMLElement).scrollTop);
+      const wrap = event.target as HTMLElement;
+      this.followScroll(wrap.scrollTop, wrap.scrollHeight - wrap.clientHeight);
+      this.scrollTop.set(wrap.scrollTop);
     }
   }
 
@@ -280,7 +421,7 @@ export class TableViewport<T> {
     effect((onCleanup) => {
       const table = this.table.tableElement()?.nativeElement;
       const wrap = this.table.tableWrapElement()?.nativeElement;
-      if (!table || !wrap || !this.virtualActive() || this.table.remote.blockMode() || typeof ResizeObserver === 'undefined') {
+      if (!table || !wrap || !this.virtualActive() || typeof ResizeObserver === 'undefined') {
         return;
       }
       const observer = new ResizeObserver(() => {

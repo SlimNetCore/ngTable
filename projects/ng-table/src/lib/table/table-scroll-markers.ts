@@ -2,10 +2,36 @@ import {computed, signal} from '@angular/core';
 import {buildScrollMarkers, NgTableMarkedRow, NgTableScrollMarker, scrollTopForMarker} from '../scroll-markers';
 import {NgTableGroupRow} from '../row-grouping';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableColumnLayout} from './table-column-layout';
+import type {TableData} from './table-data';
+import type {TableKeyboard} from './table-keyboard';
+import type {TablePaging} from './table-paging';
+import type {TableRemoteBlocks} from './table-remote-blocks';
+import type {TableRender} from './table-render';
+import type {TableSelection} from './table-selection';
+import type {TableViewport} from './table-viewport';
+
+/** Ce que `TableScrollMarkers` lit de la table et des autres classes de `lib/table/`. */
+export type TableScrollMarkersHost<T> = Pick<
+  NgTableComponent<T>,
+  'announce' | 'pinnedBottomRows' | 'pinnedTopRows' | 'rowMarker' | 'scrollMarkers' | 'tableWrapElement'
+> & {
+  readonly columnLayout: Pick<TableColumnLayout<T>, 'visibleColumns'>;
+  readonly data: Pick<TableData<T>, 'rowKey'>;
+  readonly keyboard: Pick<TableKeyboard<T>, 'keyboardJumpAt'>;
+  readonly paging: Pick<TablePaging<T>, 'pageItems'>;
+  readonly remote: Pick<TableRemoteBlocks<T>, 'blockMode'>;
+  readonly render: Pick<TableRender<T>, 'totals'>;
+  readonly selection: Pick<TableSelection<T>, 'selectedKeysSet'>;
+  readonly viewport: Pick<
+    TableViewport<T>,
+    'footerHeight' | 'headerHeight' | 'jumpToScrollTop' | 'rowHeight' | 'rowHeights' | 'rowHeightsVersion' | 'scrollTop' | 'viewportHeight'
+  >;
+};
 
 /** Repères de la barre de défilement et navigation de repère en repère. */
 export class TableScrollMarkers<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableScrollMarkersHost<T>) {}
 
   /** Repères de la barre de défilement (`[scrollMarkers]`) : lignes sélectionnées et lignes signalées de la liste affichée. */
   readonly scrollMarks = computed<NgTableScrollMarker[]>(() => {
@@ -110,7 +136,7 @@ export class TableScrollMarkers<T> {
     }
     const top = scrollTopForMarker(mark.position, wrap.scrollHeight, wrap.clientHeight, this.table.viewport.rowHeight());
     wrap.scrollTop = top;
-    this.table.viewport.scrollTop.set(top);
+    this.table.viewport.jumpToScrollTop(top);
     this.locatedItem.set(this.table.paging.pageItems()[mark.index] ?? null);
     if (this.locatedTimer !== null) {
       clearTimeout(this.locatedTimer);

@@ -9,6 +9,19 @@ import {searchTerms} from '../filter-matching';
 import type {NgTableColumn} from '../ng-table.models';
 import {defaultRowKey, isDataItem, TableItem} from './internals';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableAria} from './table-aria';
+import type {TableColumnLayout} from './table-column-layout';
+import type {TableData} from './table-data';
+import type {TableDetail} from './table-detail';
+import type {TableFiltering} from './table-filtering';
+import type {TableGrouping} from './table-grouping';
+import type {TableLiveUpdates} from './table-live-updates';
+import type {TablePaging} from './table-paging';
+import type {TableRemoteBlocks} from './table-remote-blocks';
+import type {TableRowReuse} from './table-row-reuse';
+import type {TableSticky} from './table-sticky';
+import type {TableTree} from './table-tree';
+import type {TableViewport} from './table-viewport';
 
 /** Ligne de l'application (ni en-tête de groupe, ni espacement du défilement virtuel). */
 /** Valeur d'une colonne d'espacement (virtualisation horizontale) : elle n'a rien à afficher. */
@@ -22,6 +35,8 @@ interface RenderCell<T> {
   spacer: 'left' | 'right' | null;
   /** Classes d'une cellule du corps (`cdk-column-…`, plus celles d'une colonne figée). */
   cls: string;
+  /** `cls`, plus ce qui ne vaut que pour une cellule de ligne de données (`revealOnHover`). */
+  bodyCls: string;
   /** Classes d'une cellule d'en-tête collant, de ligne de totaux collante, d'en-tête de groupe. */
   headCls: string;
   footCls: string;
@@ -31,9 +46,35 @@ interface RenderCell<T> {
   end: number | null;
 }
 
+/** Ce que `TableRender` lit de la table et des autres classes de `lib/table/`. */
+export type TableRenderHost<T> = Pick<
+  NgTableComponent<T>,
+  'columns' | 'dataMode' | 'detailRowTemplate' | 'detailRowToggleOnRowClick' | 'effectiveLabels' | 'emptyLabel' | 'fillHandle' |
+  'highlightSearch' | 'pinnedBottomRows' | 'pinnedTopRows' | 'rowActivatable' | 'rowClassFn' | 'rowClick' | 'rowContextMenuEnabled' |
+  'rowContextMenuTemplate' | 'rowKeyAccessor' | 'rowTrackBy' | 'rows' | 'showTotals' | 'striped'
+> & {
+  readonly aria: Pick<TableAria<T>, 'renderedRowIndexes'>;
+  readonly columnLayout: Pick<
+    TableColumnLayout<T>,
+    'actionColumn' | 'detailToggleColumnId' | 'displayedColumnIds' | 'isMobileView' | 'renderedColumns' | 'rowDragColumnId' |
+    'selectionColumnId'
+  >;
+  readonly data: Pick<TableData<T>, 'filteredSortedRows' | 'pipeline'>;
+  readonly detail: Pick<TableDetail<T>, 'isUncontrolledDetailMode' | 'toggleDetail'>;
+  readonly filtering: Pick<TableFiltering<T>, 'globalSearchTerm'>;
+  readonly grouping: Pick<TableGrouping<T>, 'formatAggregates' | 'stickyGroupExtras'>;
+  readonly live: Pick<TableLiveUpdates<T>, 'flashClassFn' | 'flashes'>;
+  readonly paging: Pick<TablePaging<T>, 'pageItems'>;
+  readonly remote: Pick<TableRemoteBlocks<T>, 'blockMode' | 'blockRowIndex' | 'blockVersion' | 'itemAt'>;
+  readonly reuse: Pick<TableRowReuse<T>, 'rowReuseActive' | 'rowSlotIndexes' | 'rowSlotOfItem' | 'rowSlots'>;
+  readonly sticky: Pick<TableSticky<T>, 'stickyCells'>;
+  readonly tree: Pick<TableTree<T>, 'active' | 'filterActive'>;
+  readonly viewport: Pick<TableViewport<T>, 'virtualRange'>;
+};
+
 /** Rendu : lignes et cellules à afficher, totaux, mise en forme et surlignage. */
 export class TableRender<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableRenderHost<T>) {}
 
   /** Ligne « paire » des lignes alternées (`[striped]`) : d'après son rang dans la liste, pas dans le document. */
   isAltRow(row: T): boolean {
@@ -67,9 +108,10 @@ export class TableRender<T> {
     const range = this.table.viewport.virtualRange();
     if (this.table.remote.blockMode() && range) {
       this.table.remote.blockVersion();
-      const items: TableItem<T>[] = [new NgTableSpacerRow('top', 0)];
+      // En-têtes du groupe en cours sortis de la tranche : remis en tête, où ils restent collés.
+      const items: TableItem<T>[] = [new NgTableSpacerRow('top', 0), ...this.table.grouping.stickyGroupExtras()];
       for (let index = range.start; index < range.end; index++) {
-        items.push(this.table.remote.blockCache.rowAt(index) ?? new NgTableLoadingRow(index));
+        items.push(this.table.remote.itemAt(index));
       }
       items.push(new NgTableSpacerRow('bottom', 0));
       return items;
@@ -143,7 +185,7 @@ export class TableRender<T> {
     if (this.table.fillHandle()) {
       return ids; // la poignée de recopie peut se poser sur n'importe quelle cellule
     }
-    const lead = this.table.tree.treeActive() ? this.leadColumnId() : null;
+    const lead = this.table.tree.active() ? this.leadColumnId() : null;
     for (const column of this.table.columns()) {
       if (!column.sparkline && !column.cellTemplate && !column.cell && !column.editable && !column.copy && column.textOverflow !== 'wrap' && column.id !== lead) {
         ids.add(column.id);
@@ -184,6 +226,7 @@ export class TableRender<T> {
       column,
       spacer,
       cls: base + stickyCls,
+      bodyCls: base + stickyCls + (column.revealOnHover ? ' ngt-reveal' : ''),
       headCls: `${base}${stickyCls} cdk-table-sticky cdk-table-sticky-border-elem-top`,
       footCls: `${base}${stickyCls} cdk-table-sticky cdk-table-sticky-border-elem-bottom`,
       groupCls: this.columnCssClass(`__group__${id}`) + (spacer ? ' col-spacer-cell' : '') + stickyCls,
@@ -375,7 +418,7 @@ export class TableRender<T> {
   }
 
   /** Liste vide alors qu'un filtre ou une recherche est actif : l'état vide propose de les réinitialiser. */
-  readonly emptyBecauseFiltered = computed(() => this.table.tree.treeFilterActive());
+  readonly emptyBecauseFiltered = computed(() => this.table.tree.filterActive());
 
   /** Message affiché quand la liste est vide — `[emptyLabel]` si fourni, sinon le défaut de `[labels]`. */
   resolvedEmptyLabel(): string {

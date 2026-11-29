@@ -11,12 +11,16 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 @Entity
-// Index sur les colonnes filtrées, triées et regroupées.
+// Index sur les colonnes filtrées, triées et regroupées. Chaque colonne de regroupement est suivie de l'identifiant :
+// les lignes d'un groupe sortent alors de l'index déjà dans l'ordre de la table, et une page au milieu d'un grand
+// groupe se lit sans trier le groupe entier.
 @Table(indexes = {
-    @Index(columnList = "statut"),
-    @Index(columnList = "client"),
+    @Index(columnList = "statut, id"),
+    @Index(columnList = "client, id"),
     @Index(columnList = "montant"),
-    @Index(columnList = "date_commande"),
+    @Index(columnList = "date_commande, id"),
+    // Regroupement sur plusieurs niveaux : un index dans l'ordre des niveaux les plus courants (statut, client, date).
+    @Index(columnList = "statut, client, date_commande, id"),
 })
 public class Commande {
 

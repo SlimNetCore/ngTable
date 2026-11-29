@@ -1,0 +1,20 @@
+@if (table.statusBar()) {
+  <div [attr.aria-label]="table.effectiveLabels().statusBarLabel" class="ngt-status-bar" role="status">
+    <span class="ngt-status-bar__item">{{ table.status.statusRowsText() }}</span>
+    @if (table.rowSelectionEnabled() && table.selection.selectedRowsCount() > 0) {
+      <span class="ngt-status-bar__item">{{ table.status.statusText(table.effectiveLabels().statusSelected, table.selection.selectedRowsCount()) }}</span>
+    }
+    @if (table.status.rangeStats(); as stats) {
+      @if (stats.count > 1) {
+      <span class="ngt-status-bar__spacer"></span>
+      <span class="ngt-status-bar__item">{{ table.status.statusText(table.effectiveLabels().statusCells, stats.count) }}</span>
+      @if (stats.numericCount > 0) {
+        <span class="ngt-status-bar__item">{{ table.effectiveLabels().statusSum }} : <b>{{ table.status.formatStat(stats.sum) }}</b></span>
+        <span class="ngt-status-bar__item">{{ table.effectiveLabels().statusAvg }} : <b>{{ table.status.formatStat(stats.avg) }}</b></span>
+        <span class="ngt-status-bar__item">{{ table.effectiveLabels().statusMin }} : <b>{{ table.status.formatStat(stats.min) }}</b></span>
+        <span class="ngt-status-bar__item">{{ table.effectiveLabels().statusMax }} : <b>{{ table.status.formatStat(stats.max) }}</b></span>
+      }
+      }
+    }
+  </div>
+}

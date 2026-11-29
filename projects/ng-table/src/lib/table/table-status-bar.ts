@@ -2,10 +2,24 @@ import {computed} from '@angular/core';
 import {chartDataFromRange, NgTableChartData} from '../chart';
 import {computeRangeStats, RangeStats} from '../range-stats';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableColumnLayout} from './table-column-layout';
+import type {TableData} from './table-data';
+import type {TablePaging} from './table-paging';
+import type {TableRangeSelection} from './table-range-selection';
+import type {TableRemoteBlocks} from './table-remote-blocks';
+
+/** Ce que `TableStatusBar` lit de la table et des autres classes de `lib/table/`. */
+export type TableStatusBarHost<T> = Pick<NgTableComponent<T>, 'dataMode' | 'effectiveLabels' | 'rows' | 'statusBar' | 'totalCount'> & {
+  readonly columnLayout: Pick<TableColumnLayout<T>, 'visibleColumns'>;
+  readonly data: Pick<TableData<T>, 'filteredSortedRows' | 'syncedStore'>;
+  readonly paging: Pick<TablePaging<T>, 'displayedRows'>;
+  readonly range: Pick<TableRangeSelection<T>, 'rangeBounds'>;
+  readonly remote: Pick<TableRemoteBlocks<T>, 'blockCache' | 'blockMode' | 'blockVersion'>;
+};
 
 /** Barre d'état : décomptes et statistiques de la plage sélectionnée. */
 export class TableStatusBar<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableStatusBarHost<T>) {}
 
   private readonly statusNumberFormat = new Intl.NumberFormat(undefined, {maximumFractionDigits: 2});
 

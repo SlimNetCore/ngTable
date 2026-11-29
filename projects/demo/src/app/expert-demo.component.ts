@@ -17,6 +17,7 @@ import {
   NgTableRemoteQuery,
   NgTableViewsStore,
 } from '@sbourahla/ng-table';
+import {CommandeFicheComponent} from './commande-fiche.component';
 import {CLIENTS, Commande, CommandeStatut, STATUT_LABELS, STATUT_OPTIONS} from './demo-data';
 import {CommandePatch, CommandesBackend, FakeCommandesApi} from './fake-commandes-api';
 import {SpringCommandesApi, UNREACHABLE} from './spring-commandes-api';
@@ -38,7 +39,7 @@ type CellTemplate = NgTableColumn<Commande>['cellTemplate'];
  */
 @Component({
   selector: 'app-expert-demo',
-  imports: [NgTableComponent, JsonPipe, MatButtonModule, MatButtonToggleModule, MatIconModule, MatSlideToggleModule],
+  imports: [CommandeFicheComponent, NgTableComponent, JsonPipe, MatButtonModule, MatButtonToggleModule, MatIconModule, MatSlideToggleModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
@@ -92,7 +93,7 @@ type CellTemplate = NgTableColumn<Commande>['cellTemplate'];
           <mat-button-toggle [value]="true">Défilement continu (blocs)</mat-button-toggle>
         </mat-button-toggle-group>
         @if (continuous()) {
-          <span class="server">Blocs de 100 lignes chargés au fil du défilement (<code>[remoteDatasource]</code>) ; regroupement indisponible.</span>
+          <span class="server">Blocs de 100 lignes chargés au fil du défilement (<code>[remoteDatasource]</code>). Le regroupement y fonctionne aussi : les en-têtes de groupe se placent d'après les résumés que le serveur renvoie avec le premier bloc.</span>
         }
       </div>
       <div class="actions-row">
@@ -131,7 +132,18 @@ type CellTemplate = NgTableColumn<Commande>['cellTemplate'];
           <mat-icon>deselect</mat-icon> Vider la sélection ({{ selectedKeys().length }})
         </button>
         <mat-slide-toggle [checked]="english()" (change)="english.set($event.checked)">Textes en anglais</mat-slide-toggle>
-        <mat-slide-toggle [checked]="grouping()" [disabled]="continuous()" (change)="setGrouping($event.checked)">Regroupement (côté serveur)</mat-slide-toggle>
+        <mat-slide-toggle [checked]="grouping()" (change)="setGrouping($event.checked)">Regroupement (côté serveur)</mat-slide-toggle>
+        @if (grouping()) {
+          <mat-slide-toggle [checked]="stickyGroups()" (change)="stickyGroups.set($event.checked)">En-têtes de groupe collants</mat-slide-toggle>
+          <span>
+            <span class="setting-label">Niveaux de regroupement</span>
+            <mat-button-toggle-group [value]="groupDepth()" (change)="setGroupDepth($event.value)" aria-label="Niveaux de regroupement">
+              <mat-button-toggle [value]="1">Statut</mat-button-toggle>
+              <mat-button-toggle [value]="2">Statut, puis client</mat-button-toggle>
+              <mat-button-toggle [value]="3">Statut, client, puis date</mat-button-toggle>
+            </mat-button-toggle-group>
+          </span>
+        }
       </div>
     </div>
 
@@ -146,9 +158,12 @@ type CellTemplate = NgTableColumn<Commande>['cellTemplate'];
           [rowKeyAccessor]="rowKey"
           [labels]="english() ? labelsEn : {}"
           [globalSearchEnabled]="true"
+          [highlightSearch]="true"
           [multiSort]="true"
           [groupingEnabled]="grouping()"
           [(groupBy)]="groupBy"
+          [(groupLevels)]="groupLevels"
+          [stickyGroupHeaders]="stickyGroups()"
           [groupSummaries]="groupSummaries()"
           [showActiveFiltersBar]="true"
           [paginator]="!continuous()"
@@ -179,6 +194,7 @@ type CellTemplate = NgTableColumn<Commande>['cellTemplate'];
           [referenceColumnSelectable]="true"
           (remoteExportRequested)="exportOnServer($event)"
           [detailRowTemplate]="detailTpl"
+          [detailRowAccordion]="true"
           (remoteQueryChange)="load($event)"
           (queryStateChange)="queryState.set($event)"
           (sortsChange)="log('sortsChange', $event)"
@@ -226,6 +242,13 @@ type CellTemplate = NgTableColumn<Commande>['cellTemplate'];
         <li>Regroupement côté serveur : <code>groupBy</code> part dans la requête, le serveur trie par groupe et renvoie le
           compte et la somme de chaque groupe (<code>[groupSummaries]</code>), calculés sur tout le groupe et pas sur la page.
           Les groupes se replient : <code>collapsedGroups</code> part dans la requête et le serveur exclut leurs lignes.</li>
+        <li>Plusieurs niveaux côté serveur : <code>[(groupLevels)]</code> ajoute des sous-groupes (statut, puis client, puis date).
+          La requête porte <code>groupLevels</code> et <code>collapsedGroupPaths</code> (un chemin par groupe replié) ; le serveur
+          trie par niveau et renvoie les sous-groupes dans <code>children</code>, avec leur compte et leur somme. Les niveaux
+          se choisissent ci-dessus, ou dans le menu « Grouper » de la table.</li>
+        <li>Regroupement en défilement continu : avec <code>[remoteDatasource]</code>, la source renvoie les résumés de groupes
+          avec le bloc qui porte <code>groupSummariesNeeded</code>. La table en déduit la place de chaque en-tête dans la liste,
+          et ne demande au serveur que les blocs de lignes des groupes dépliés à l'écran.</li>
         <li>Vrai backend au choix : Spring Boot + JPA (<code>examples/spring-boot-backend</code>), appelé par
           <code>fetch</code> via le proxy <code>/api</code> de <code>npm start</code>.</li>
         <li>Export généré côté serveur (<code>exportMode='remote'</code>) : <code>(remoteExportRequested)</code> porte la
@@ -245,8 +268,9 @@ type CellTemplate = NgTableColumn<Commande>['cellTemplate'];
       <span [class]="'statut statut--' + row.statut">{{ statutLabel(row.statut) }}</span>
     </ng-template>
 
+    <!-- La même fiche que dans les pages Avancé, Thème et Nouveautés. -->
     <ng-template #detailTpl let-row>
-      <div style="padding: 8px 16px; color: var(--demo-muted)">{{ row.description }}</div>
+      <app-commande-fiche [commande]="row" [encadree]="true"/>
     </ng-template>
   `,
 })
@@ -274,6 +298,16 @@ export class ExpertDemoComponent {
   protected readonly labelsEn = NG_TABLE_LABELS_EN;
   protected readonly grouping = signal(false);
   protected readonly groupBy = signal<string | null>(null);
+  /** `[stickyGroupHeaders]` : l'en-tête du groupe en cours reste en vue pendant le défilement. */
+  protected readonly stickyGroups = signal(true);
+  /** Niveaux après le premier : envoyés au serveur dans `groupLevels`. */
+  protected readonly groupLevels = signal<string[]>([]);
+  /** Nombre de niveaux en place (le panneau de regroupement de la table peut aussi les changer). */
+  protected readonly groupDepth = computed(() => {
+    const levels = [this.groupBy(), ...this.groupLevels()].join(',');
+    // Aucun des trois choix n'est coché quand le menu « Grouper » a composé d'autres niveaux.
+    return ['statut', 'statut,client', 'statut,client,dateCommande'].indexOf(levels) + 1;
+  });
   protected readonly groupSummaries = signal<NgTableGroupSummary[] | null>(null);
   /** Défilement continu : la table demande elle-même les blocs à afficher (`getRows`). */
   protected readonly continuous = signal(false);
@@ -285,7 +319,7 @@ export class ExpertDemoComponent {
    */
   protected readonly datasource: NgTableRemoteDatasource<Commande> = {
     getRows: async (request) => {
-      this.log('getRows', `lignes ${request.startRow}–${request.endRow - 1}`);
+      this.log('getRows', `lignes ${request.startRow}–${request.endRow - 1}${request.groupSummariesNeeded ? ', avec les résumés de groupes' : ''}`);
       this.lastQuery = request;
       this.blocksRequested.update((count) => count + 1);
       const page = await this.api.query(request);
@@ -293,7 +327,9 @@ export class ExpertDemoComponent {
       this.total.set(page.total);
       this.lastServerMs.set(Math.round(page.serverMs));
       this.serverStatus.set(`Serveur : ${page.total.toLocaleString('fr-FR')} commande(s) ; bloc ${request.page.index + 1} reçu.`);
-      return {rows: page.rows, totalCount: page.total};
+      // Regroupement : les résumés de groupes ne dépendent pas du bloc. La table les demande une fois
+      // (`groupSummariesNeeded`) ; sur les autres blocs, `undefined` lui dit de garder ceux qu'elle a.
+      return {rows: page.rows, totalCount: page.total, groupSummaries: request.groupSummariesNeeded ? page.groupSummaries : undefined};
     },
   };
 
@@ -371,12 +407,10 @@ export class ExpertDemoComponent {
     this.continuous.set(continuous);
     this.loading.set(false);
     this.blocksRequested.set(0);
-    if (continuous) {
-      this.grouping.set(false);
-      this.groupBy.set(null);
-    } else {
+    if (!continuous) {
       this.pageIndex.set(0);
-      void this.load({...this.lastQuery, page: {index: 0, size: this.pageSize()}});
+      // On revient du défilement continu : la dernière demande de bloc n'attendait peut-être pas de résumés.
+      void this.load({...this.lastQuery, ...(this.lastQuery.groupBy ? {groupSummariesNeeded: true} : {}), page: {index: 0, size: this.pageSize()}});
     }
   }
 
@@ -408,6 +442,10 @@ export class ExpertDemoComponent {
   }
 
   protected async load(query: NgTableRemoteQuery): Promise<void> {
+    // Rechargement de notre fait (autre serveur, retour aux pages) sans résumés en main : il les faut.
+    if (query.groupBy && !this.groupSummaries()) {
+      query = {...query, groupSummariesNeeded: true};
+    }
     this.log('remoteQueryChange', query);
     this.lastQuery = query;
     const id = ++this.requestId;
@@ -429,7 +467,11 @@ export class ExpertDemoComponent {
     const received = performance.now();
     this.rows.set(page.rows);
     this.total.set(page.total);
-    this.groupSummaries.set(page.groupSummaries);
+    // Changement de page ou repli d'un groupe : la table dit que les résumés en main restent valables
+    // (`groupSummariesNeeded: false`), le serveur ne les a pas recalculés. On les garde.
+    if (query.groupSummariesNeeded !== false || !query.groupBy) {
+      this.groupSummaries.set(page.groupSummaries);
+    }
     this.loading.set(false);
     afterNextRender(() => this.lastRenderMs.set(Math.round(performance.now() - received)), {injector: this.injector});
     this.lastServerMs.set(Math.round(page.serverMs));
@@ -489,7 +531,15 @@ export class ExpertDemoComponent {
 
   protected setGrouping(enabled: boolean): void {
     this.grouping.set(enabled);
-    this.groupBy.set(enabled ? 'statut' : null); // un regroupement par défaut pour voir tout de suite l'effet
+    // Deux niveaux par défaut, pour voir tout de suite les sous-groupes calculés par le serveur.
+    this.groupBy.set(enabled ? 'statut' : null);
+    this.groupLevels.set(enabled ? ['client'] : []);
+  }
+
+  /** Un, deux ou trois niveaux : statut, puis client, puis date. */
+  protected setGroupDepth(depth: number): void {
+    this.groupBy.set('statut');
+    this.groupLevels.set(['client', 'dateCommande'].slice(0, depth - 1));
   }
 
   protected applyPreset(): void {

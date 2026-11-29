@@ -15,6 +15,7 @@ import {
 } from '@sbourahla/ng-table';
 import {NgTableUrlStateDirective} from '@sbourahla/ng-table/router';
 import {PageBarComponent} from './page-bar.component';
+import {CommandeFicheComponent} from './commande-fiche.component';
 import {CLIENTS, Commande, CommandeStatut, generateCommandes, STATUT_LABELS, STATUT_OPTIONS} from './demo-data';
 
 type CellTemplate = NgTableColumn<Commande>['cellTemplate'];
@@ -34,6 +35,7 @@ function addDays(isoDay: string, days: number): string {
   selector: 'app-advanced-demo',
   imports: [
     NgTableComponent,
+    CommandeFicheComponent,
     NgTableUrlStateDirective,
     MatSlideToggleModule,
     MatButtonToggleModule,
@@ -43,7 +45,6 @@ function addDays(isoDay: string, days: number): string {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
-    .detail { padding: 8px 16px; color: var(--demo-muted); line-height: 1.5; }
     .actions { display: flex; gap: 2px; }
     .actions button { --mat-icon-button-state-layer-size: 32px; width: 32px; height: 32px; padding: 4px; }
     .loader { display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--demo-accent); font-weight: 500; }
@@ -81,6 +82,14 @@ function addDays(isoDay: string, days: number): string {
           <mat-button-toggle-group [value]="exportFormat()" (change)="exportFormat.set($event.value)">
             <mat-button-toggle value="csv">CSV</mat-button-toggle>
             <mat-button-toggle value="xlsx">Excel</mat-button-toggle>
+          </mat-button-toggle-group>
+        </span>
+        <span>
+          <span class="setting-label">Densité</span>
+          <mat-button-toggle-group [value]="density()" (change)="density.set($event.value)">
+            <mat-button-toggle value="compact">Compacte</mat-button-toggle>
+            <mat-button-toggle value="default">Normale</mat-button-toggle>
+            <mat-button-toggle value="comfortable">Aérée</mat-button-toggle>
           </mat-button-toggle-group>
         </span>
         @for (setting of settings; track setting.label) {
@@ -138,13 +147,17 @@ function addDays(isoDay: string, days: number): string {
       (selectionAction)="onSelectionAction($event)"
       [columnsMenuEnabled]="columnsMenu()"
       [referenceColumnSelectable]="true"
-      [density]="compact() ? 'compact' : 'default'"
+      [density]="density()"
       [stickyHeader]="stickyHeader()"
       [maxHeight]="stickyHeader() ? '60vh' : null"
       [loading]="loading()"
       [loadingTemplate]="customLoader() ? loaderTpl : null"
       [detailRowTemplate]="detailRows() ? detailTpl : null"
       [detailRowAccordion]="true"
+      [detailRowMode]="detailPanel() ? 'panel' : 'row'"
+      [detailPanelStorageKey]="rememberPanelWidth() ? 'ng-table-demo-detail-panel' : null"
+      [detailPanelFollowFocus]="panelFollowsKeyboard()"
+      [mobileLayout]="mobileCards() ? 'cards' : 'table'"
       [rowContextMenuEnabled]="contextMenu()"
       [rowContextMenuTemplate]="contextMenuTpl"
       [viewsEnabled]="true"
@@ -206,7 +219,7 @@ function addDays(isoDay: string, days: number): string {
           <code>[pageTrackingEnabled]</code>, <code>[(pageIndex)]</code>, <code>[(pageSize)]</code> et
           <code>(filteredCountChange)</code>.</li>
         <li>Export CSV ou Excel, sur une plage de pages.</li>
-        <li>Densité compacte, en-tête fixe, chargement (spinner ou modèle perso), textes en anglais.</li>
+        <li>Densité compacte, normale ou aérée, en-tête fixe, chargement (spinner ou modèle perso), textes en anglais.</li>
         <li>50 000 lignes pour éprouver les performances.</li>
       </ul>
     </div>
@@ -228,11 +241,9 @@ function addDays(isoDay: string, days: number): string {
       </span>
     </ng-template>
 
+    <!-- La même fiche que dans le bac à sable et l'onglet Nouveautés : encadrée sous la ligne, nue dans le panneau. -->
     <ng-template #detailTpl let-row>
-      <div class="detail">
-        <strong>{{ row.reference }}</strong> — {{ row.client }}, {{ row.montant }} € HT.<br/>
-        {{ row.description }}
-      </div>
+      <app-commande-fiche [commande]="row" [encadree]="!detailPanel()"/>
     </ng-template>
 
     <ng-template #contextMenuTpl let-row>
@@ -288,9 +299,13 @@ export class AdvancedDemoComponent {
   protected readonly selection = signal(true);
   protected readonly actionBar = signal(true);
   protected readonly detailRows = signal(true);
+  protected readonly detailPanel = signal(false);
+  protected readonly rememberPanelWidth = signal(true);
+  protected readonly panelFollowsKeyboard = signal(true);
+  protected readonly mobileCards = signal(false);
   protected readonly contextMenu = signal(true);
   protected readonly columnsMenu = signal(true);
-  protected readonly compact = signal(false);
+  protected readonly density = signal<'default' | 'compact' | 'comfortable'>('default');
   protected readonly stickyHeader = signal(false);
   protected readonly wrapDescriptions = signal(false);
   protected readonly loading = signal(false);
@@ -314,9 +329,12 @@ export class AdvancedDemoComponent {
     {label: 'Sélection', value: this.selection},
     {label: 'Barre d’actions de sélection', value: this.actionBar},
     {label: 'Ligne détail', value: this.detailRows},
+    {label: 'Détail en panneau latéral', value: this.detailPanel},
+    {label: 'Le panneau suit les flèches du clavier', value: this.panelFollowsKeyboard},
+    {label: 'Retenir la largeur du panneau (stockage local)', value: this.rememberPanelWidth},
+    {label: 'Cartes sur écran étroit', value: this.mobileCards},
     {label: 'Menu contextuel', value: this.contextMenu},
     {label: 'Bouton Colonnes', value: this.columnsMenu},
-    {label: 'Densité compacte', value: this.compact},
     {label: 'En-tête fixe (60vh)', value: this.stickyHeader},
     {label: 'Descriptions sur plusieurs lignes', value: this.wrapDescriptions},
     {label: 'Chargement', value: this.loading},
@@ -391,7 +409,7 @@ filteredTotal = signal(0);   // total APRÈS filtres : seul ng-table le connaît
       return columns;
     }
     const editable: Record<string, Partial<NgTableColumn<Commande>>> = {
-      client: {editable: true, valueSetter: (c, v) => ({...c, client: `${v}`})},
+      client: {editable: true, editor: 'text', valueSetter: (c, v) => ({...c, client: `${v}`})},
       statut: {editable: true, editor: 'select', valueSetter: (c, v) => ({...c, statut: v as Commande['statut']})},
       montant: {
         editable: true,
@@ -495,6 +513,7 @@ filteredTotal = signal(0);   // total APRÈS filtres : seul ng-table le connaît
     },
     {
       id: 'actions',
+      revealOnHover: true,
       header: 'Actions',
       valueAccessor: () => '',
       cellTemplate: this.actionsCell() as CellTemplate,

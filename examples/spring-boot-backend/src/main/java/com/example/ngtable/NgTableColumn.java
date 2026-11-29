@@ -39,6 +39,7 @@ public final class NgTableColumn {
   TextOperator textOperator = TextOperator.CONTAINS;
   boolean sortable;
   boolean searchable;
+  boolean fewValues;
   boolean groupable;
   Aggregate aggregate;
 
@@ -76,6 +77,18 @@ public final class NgTableColumn {
   /** Incluse dans la recherche globale ({@code column.searchable} côté Angular). */
   public NgTableColumn searchable() {
     this.searchable = true;
+    return this;
+  }
+
+  /**
+   * Colonne cherchable qui ne prend que peu de valeurs différentes (un client parmi quelques centaines, un libellé
+   * parmi dix) : la recherche globale retrouve d'abord les valeurs qui contiennent le mot, puis cherche les lignes
+   * par {@code IN}, au lieu d'appliquer un {@code LIKE '%mot%'} à chaque ligne. À ne pas mettre sur une colonne
+   * presque unique (référence, description libre).
+   */
+  public NgTableColumn fewValues() {
+    this.searchable = true;
+    this.fewValues = true;
     return this;
   }
 

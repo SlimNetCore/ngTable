@@ -1,9 +1,15 @@
 import {signal} from '@angular/core';
 import type {NgTableComponent} from '../ng-table.component';
 
+/** Ce que `TableContextMenu` lit de la table et des autres classes de `lib/table/`. */
+export type TableContextMenuHost<T> = Pick<
+  NgTableComponent<T>,
+  'contextMenuTriggerRef' | 'hostElement' | 'rowContextMenu' | 'rowContextMenuEnabled' | 'rowContextMenuTemplate'
+>;
+
 /** Menu contextuel de ligne. */
 export class TableContextMenu<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableContextMenuHost<T>) {}
 
   readonly contextMenuRow = signal<T | null>(null);
   readonly contextMenuPosition = signal<{ x: number; y: number }>({x: 0, y: 0});
@@ -64,7 +70,8 @@ export class TableContextMenu<T> {
     if (trigger.menuOpen) {
       trigger.closeMenu();
     }
-    requestAnimationFrame(() => trigger.openMenu());
+    // Ouvert au clavier : le focus va sur la première commande, qu'un lecteur d'écran lit aussitôt (motif « menu »).
+    requestAnimationFrame(() => trigger.openMenu(true));
   }
 
   private contextMenuReturnFocus: HTMLElement | null = null;

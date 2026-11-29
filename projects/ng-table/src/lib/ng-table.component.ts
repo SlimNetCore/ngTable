@@ -1,9 +1,9 @@
-import {CommonModule} from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
+  forwardRef,
   ElementRef,
   HostListener,
   inject,
@@ -19,21 +19,21 @@ import {
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
-import {NgTableIconComponent} from './ng-table-icon.component';
-import {NgTableMenuComponent, NgTableMenuTriggerDirective} from './ng-table-menu';
-import {NgTableCheckboxComponent} from './ng-table-checkbox.component';
-import {NgTablePaginatorComponent} from './ng-table-paginator.component';
+import {NgTableMenuTriggerDirective} from './ng-table-menu';
+import {NG_TABLE} from './table/table-host.token';
+import {TABLE_PART_IMPORTS} from './table/table-part-imports';
+import {NgTableToolbarComponent} from './table/table-toolbar.component';
+import {NgTableGroupPanelComponent} from './table/table-group-panel.component';
+import {NgTableActiveFiltersComponent} from './table/table-active-filters.component';
+import {NgTableSidePanelComponent} from './table/table-side-panel.component';
+import {NgTableDetailPanelComponent} from './table/table-detail-panel.component';
+import {NgTableSelectionBarComponent} from './table/table-selection-bar.component';
+import {NgTableStatusBarComponent} from './table/table-status-bar.component';
 import {Dir, Directionality} from '@angular/cdk/bidi';
-import {NgTableTooltipDirective} from './tooltip.directive';
-import {ColumnFilterRendererComponent} from './column-filter-renderer.component';
-import {DynamicFilterHostComponent} from './dynamic-filter-host.component';
-import {TruncateTooltipDirective} from './truncate-tooltip.directive';
 import {NgTableTheme} from './theme';
 import {NgTableFilterGroup} from './advanced-filter';
 import {NgTableTone} from './cell-format';
-import {NgTableCellFormatComponent} from './ng-table-cell-format.component';
 import {NgTableRowTransaction, NgTableTransactionResult} from './live-rows';
-import {NgTableSparklineComponent} from './ng-table-sparkline.component';
 import {RowDropPosition} from './row-drag';
 import {NgTableExportFormat} from './export-writers';
 import {ComputeWorkerLike} from './compute-worker-client';
@@ -48,6 +48,7 @@ import type {
   NgTableContextMenuEvent,
   NgTableCopyEvent,
   NgTableDataMode,
+  NgTableDetailPanelEvent,
   NgTableDetailToggleEvent,
   NgTableExportMode,
   NgTableGroupSummary,
@@ -113,19 +114,17 @@ const NBSP = String.fromCharCode(160);
 @Component({
   selector: 'ng-table',
   imports: [
-    CommonModule,
-    NgTableMenuComponent,
-    NgTableMenuTriggerDirective,
-    NgTablePaginatorComponent,
-    NgTableCheckboxComponent,
-    NgTableIconComponent,
-    NgTableTooltipDirective,
-    ColumnFilterRendererComponent,
-    DynamicFilterHostComponent,
-    TruncateTooltipDirective,
-    NgTableSparklineComponent,
-    NgTableCellFormatComponent,
+    TABLE_PART_IMPORTS,
+    NgTableToolbarComponent,
+    NgTableGroupPanelComponent,
+    NgTableActiveFiltersComponent,
+    NgTableSidePanelComponent,
+    NgTableDetailPanelComponent,
+    NgTableSelectionBarComponent,
+    NgTableStatusBarComponent,
   ],
+  // Les parties du gabarit (barre d'outils, panneaux, barres) retrouvent la table par ce jeton.
+  providers: [{provide: NG_TABLE, useExisting: forwardRef(() => NgTableComponent)}],
   templateUrl: './ng-table.component.html',
   styleUrls: ['./theme.css', './buttons.css', './ng-table.component.css'],
   host: {'[attr.data-ngt-theme]': 'theme()'},
@@ -165,8 +164,13 @@ export class NgTableComponent<T = any> implements OnDestroy {
   readonly ariaLabel = input<string | null>(null);
   /** Message affiché quand `rows()` est vide (ou vide après filtrage en mode local). */
   readonly emptyLabel = input<string | null>(null);
-  /** Densité des lignes : `compact` réduit la hauteur des lignes et de l'en-tête. */
-  readonly density = input<'default' | 'compact'>('default');
+  /**
+   * Contenu de l'état vide, à la place de l'icône et du texte par défaut. Le contexte dit pourquoi la liste est
+   * vide : `filtered` vaut `true` quand un filtre ou une recherche ne laisse aucune ligne.
+   */
+  readonly emptyTemplate = input<TemplateRef<{$implicit: boolean; filtered: boolean}> | null>(null);
+  /** Densité des lignes : `compact` réduit la hauteur des lignes et de l'en-tête, `comfortable` l'augmente. */
+  readonly density = input<'default' | 'compact' | 'comfortable'>('default');
   /** Une ligne sur deux a un fond légèrement différent (jeton `--ngt-row-alt-bg`). Stable au défilement virtuel. */
   readonly striped = input(false);
   /**
@@ -179,6 +183,13 @@ export class NgTableComponent<T = any> implements OnDestroy {
    * téléphone, elles prenaient toute la largeur et cachaient les autres colonnes.
    */
   readonly pinColumnsOnMobile = input(false);
+  /**
+   * Présentation quand la table est à l'étroit (600 px ou moins, ou fenêtre de 760 px ou moins) : `'table'` (défaut)
+   * garde les colonnes et défile de côté ; `'cards'` montre chaque ligne comme une carte, la première colonne en
+   * titre et les autres en « libellé : valeur ». L'en-tête n'est pas affiché en cartes : le tri et les filtres
+   * restent accessibles par la barre d'outils et le panneau latéral.
+   */
+  readonly mobileLayout = input<'table' | 'cards'>('table');
   /**
    * Hauteur maximale de la zone des lignes (toute valeur CSS : `'600px'`, `'70vh'`) ;
    * au-delà, le défilement vertical se fait À L'INTÉRIEUR de la table.
@@ -232,6 +243,32 @@ export class NgTableComponent<T = any> implements OnDestroy {
   readonly detailRowToggleOnRowClick = input(true);
   /** Uncontrolled mode: only one detail row expanded at a time. */
   readonly detailRowAccordion = input(false);
+  /**
+   * Où le détail s'affiche : `'row'` (défaut) sous la ligne, `'panel'` dans un panneau à droite de la table. En
+   * panneau, une seule ligne est ouverte à la fois, et des boutons passent à la ligne précédente ou suivante sans le
+   * refermer. Le gabarit est le même : `[detailRowTemplate]`.
+   */
+  readonly detailRowMode = input<'row' | 'panel'>('row');
+  /** Largeur du panneau de détail en pixels ; `null` : la largeur par défaut. L'utilisateur la change en tirant le bord du panneau. */
+  readonly detailPanelWidth = model<number | null>(null);
+  /**
+   * Clé du stockage local où retenir la largeur du panneau de détail : elle est relue au chargement et réécrite à
+   * chaque redimensionnement. Sans clé (défaut), rien n'est stocké.
+   */
+  readonly detailPanelStorageKey = input<string | null>(null);
+  /** Panneau de détail agrandi : il recouvre la grille. */
+  readonly detailPanelMaximized = model(false);
+  /**
+   * Le détail de la ligne montrée est en cours de chargement (mode distant) : le panneau l'indique. À poser à `true`
+   * quand `(detailPanelChange)` déclenche une requête, à `false` quand la réponse est là.
+   */
+  readonly detailPanelLoading = input(false);
+  /**
+   * Panneau de détail ouvert : il suit la ligne où le clavier arrive. Flèche haut ou bas dans la grille change de
+   * ligne, et le panneau montre aussitôt son détail, sans autre touche. À `false`, le panneau ne change que par ses
+   * boutons ou par Entrée sur une ligne (utile si chaque détail coûte une requête).
+   */
+  readonly detailPanelFollowFocus = input(true);
   /**
    * Bouton natif déplier / replier : dès qu'un `detailRowTemplate` est fourni, une colonne étroite en tête de table porte un
    * chevron par ligne (clavier, `aria-expanded`). `false` le retire, pour garder votre propre bouton ou le seul clic sur la ligne.
@@ -308,7 +345,8 @@ export class NgTableComponent<T = any> implements OnDestroy {
   readonly groupBy = model<string | null>(null);
   /**
    * Niveaux de regroupement supplémentaires, dans l'ordre : `groupBy` est le premier niveau, ceux-ci les suivants
-   * (sous-groupes). Mode local uniquement ; sans `groupBy` ils sont ignorés. Liable en `[(groupLevels)]`, enregistré dans les vues.
+   * (sous-groupes). Sans `groupBy` ils sont ignorés. En mode `remote`, ils partent dans `NgTableRemoteQuery.groupLevels` et le
+   * serveur renvoie les sous-groupes dans `NgTableGroupSummary.children`. Liable en `[(groupLevels)]`, enregistré dans les vues.
    */
   readonly groupLevels = model<string[]>([]);
   /**
@@ -640,6 +678,11 @@ export class NgTableComponent<T = any> implements OnDestroy {
   readonly sortsChange = output<NgTableSortChange[]>();
   readonly cellCopied = output<NgTableCopyEvent<T>>();
   readonly detailToggle = output<NgTableDetailToggleEvent<T>>();
+  /**
+   * La ligne que montre le panneau de détail a changé (ouverture, précédent, suivant, fermeture). En mode distant,
+   * c'est le moment de demander le détail de `row` au serveur.
+   */
+  readonly detailPanelChange = output<NgTableDetailPanelEvent<T>>();
   /** Emitted when the internal column picker toggles a column visibility. */
   readonly columnVisibilityChange = output<Record<string, boolean>>();
   /** Emitted whenever the user drags a column header to a new position. */
@@ -751,97 +794,97 @@ export class NgTableComponent<T = any> implements OnDestroy {
   readonly hostElement = inject<ElementRef<HTMLElement>>(ElementRef);
 
   /** Colonnes affichées : visibilité, ordre, épinglage, largeurs, alignement, fenêtre de colonnes. @internal */
-  readonly columnLayout = new TableColumnLayout<T>(this);
+  readonly columnLayout: TableColumnLayout<T> = new TableColumnLayout<T>(this);
 
   /** Tri : niveaux de tri, libellés et icônes d'en-tête, animation des lignes triées. @internal */
-  readonly sorting = new TableSorting<T>(this);
+  readonly sorting: TableSorting<T> = new TableSorting<T>(this);
 
   /** Filtres de colonne, recherche globale et filtre avancé. @internal */
-  readonly filtering = new TableFiltering<T>(this);
+  readonly filtering: TableFiltering<T> = new TableFiltering<T>(this);
 
   /** Données : magasin de lignes, filtrage et tri (dans la page ou en Web Worker), recherche. @internal */
-  readonly data = new TableData<T>(this);
+  readonly data: TableData<T> = new TableData<T>(this);
 
   /** Données arborescentes : profondeur, repli et dépli des nœuds. @internal */
-  readonly tree = new TableTree<T>(this);
+  readonly tree: TableTree<T> = new TableTree<T>(this);
 
   /** Regroupement de lignes : niveaux, repli, agrégats, panneau de regroupement, en-têtes de groupe collants. @internal */
-  readonly grouping = new TableGrouping<T>(this);
+  readonly grouping: TableGrouping<T> = new TableGrouping<T>(this);
 
   /** Pagination : lignes de la page courante. @internal */
-  readonly paging = new TablePaging<T>(this);
+  readonly paging: TablePaging<T> = new TablePaging<T>(this);
 
   /** Source distante par blocs : cache, requêtes, lignes en cours de chargement. @internal */
-  readonly remote = new TableRemoteBlocks<T>(this);
+  readonly remote: TableRemoteBlocks<T> = new TableRemoteBlocks<T>(this);
 
   /** Zone de défilement : position, hauteurs mesurées, fenêtre du défilement virtuel. @internal */
-  readonly viewport = new TableViewport<T>(this);
+  readonly viewport: TableViewport<T> = new TableViewport<T>(this);
 
   /** Repères de la barre de défilement et navigation de repère en repère. @internal */
-  readonly markers = new TableScrollMarkers<T>(this);
+  readonly markers: TableScrollMarkers<T> = new TableScrollMarkers<T>(this);
 
   /** Conservation du focus quand l'élément focalisé disparaît ou est rendu à nouveau. @internal */
-  readonly focus = new TableFocus<T>(this);
+  readonly focus: TableFocus<T> = new TableFocus<T>(this);
 
   /** Réutilisation des lignes rendues pendant le défilement virtuel. @internal */
-  readonly reuse = new TableRowReuse<T>(this);
+  readonly reuse: TableRowReuse<T> = new TableRowReuse<T>(this);
 
   /** Rangs ARIA des lignes et des colonnes. @internal */
-  readonly aria = new TableAria<T>(this);
+  readonly aria: TableAria<T> = new TableAria<T>(this);
 
   /** Rendu : lignes et cellules à afficher, totaux, mise en forme et surlignage. @internal */
-  readonly render = new TableRender<T>(this);
+  readonly render: TableRender<T> = new TableRender<T>(this);
 
   /** Colonnes figées et en-têtes collants : côtés, décalages mesurés. @internal */
-  readonly sticky = new TableSticky<T>(this);
+  readonly sticky: TableSticky<T> = new TableSticky<T>(this);
 
   /** Barre d'état : décomptes et statistiques de la plage sélectionnée. @internal */
-  readonly status = new TableStatusBar<T>(this);
+  readonly status: TableStatusBar<T> = new TableStatusBar<T>(this);
 
   /** Navigation au clavier dans la grille : cellule active, tabindex itinérant, sauts dans la liste virtuelle. @internal */
-  readonly keyboard = new TableKeyboard<T>(this);
+  readonly keyboard: TableKeyboard<T> = new TableKeyboard<T>(this);
 
   /** Édition de cellules : éditeurs, validation, annuler et rétablir. @internal */
-  readonly cellEditing = new TableCellEditing<T>(this);
+  readonly cellEditing: TableCellEditing<T> = new TableCellEditing<T>(this);
 
   /** Panneau latéral : ouverture, onglets. @internal */
-  readonly panel = new TableSidePanel<T>(this);
+  readonly panel: TableSidePanel<T> = new TableSidePanel<T>(this);
 
   /** Sélection d'une plage de cellules : souris, clavier, copier, coller, poignée de recopie. @internal */
-  readonly range = new TableRangeSelection<T>(this);
+  readonly range: TableRangeSelection<T> = new TableRangeSelection<T>(this);
 
   /** Déplacement de lignes : glisser-déposer et clavier. @internal */
-  readonly rowMove = new TableRowMove<T>(this);
+  readonly rowMove: TableRowMove<T> = new TableRowMove<T>(this);
 
   /** Sélection de lignes et barre d'actions de sélection. @internal */
-  readonly selection = new TableSelection<T>(this);
+  readonly selection: TableSelection<T> = new TableSelection<T>(this);
 
   /** Ligne détail : dépli, repli, accordéon. @internal */
-  readonly detail = new TableDetail<T>(this);
+  readonly detail: TableDetail<T> = new TableDetail<T>(this);
 
   /** Vues enregistrées : création, application, import et export. @internal */
-  readonly views = new TableViews<T>(this);
+  readonly views: TableViews<T> = new TableViews<T>(this);
 
   /** État de requête : lecture, application, émission vers le parent et vers le serveur. @internal */
-  readonly query = new TableQueryState<T>(this);
+  readonly query: TableQueryState<T> = new TableQueryState<T>(this);
 
   /** Mises à jour en direct : transactions, file d'attente, surbrillance des cellules modifiées. @internal */
-  readonly live = new TableLiveUpdates<T>(this);
+  readonly live: TableLiveUpdates<T> = new TableLiveUpdates<T>(this);
 
   /** Export : dialogue, plage de pages, matrices CSV et Excel. @internal */
-  readonly exporting = new TableExport<T>(this);
+  readonly exporting: TableExport<T> = new TableExport<T>(this);
 
   /** Déplacement de colonnes : glisser-déposer et clavier. @internal */
-  readonly columnMove = new TableColumnMove<T>(this);
+  readonly columnMove: TableColumnMove<T> = new TableColumnMove<T>(this);
 
   /** Redimensionnement de colonnes : souris, clavier, ajustement au contenu. @internal */
-  readonly columnResize = new TableColumnResize<T>(this);
+  readonly columnResize: TableColumnResize<T> = new TableColumnResize<T>(this);
 
   /** Menu contextuel de ligne. @internal */
-  readonly rowMenu = new TableContextMenu<T>(this);
+  readonly rowMenu: TableContextMenu<T> = new TableContextMenu<T>(this);
 
   /** Copie de la valeur d'une cellule. @internal */
-  readonly cellCopy = new TableCellCopy<T>(this);
+  readonly cellCopy: TableCellCopy<T> = new TableCellCopy<T>(this);
 
   /** Vues enregistrées. */
   readonly viewsList = this.views.viewsList;
@@ -865,17 +908,17 @@ export class NgTableComponent<T = any> implements OnDestroy {
 
   /** Déplie ou replie un nœud. Sans effet pour une ligne sans enfants. */
   setTreeExpanded(row: T, expanded: boolean): void {
-    this.tree.setTreeExpanded(row, expanded);
+    this.tree.setExpanded(row, expanded);
   }
 
   /** Déplie tous les nœuds de l'arbre. */
   expandAllTree(): void {
-    this.tree.expandAllTree();
+    this.tree.expandAll();
   }
 
   /** Replie tous les nœuds de l'arbre. */
   collapseAllTree(): void {
-    this.tree.collapseAllTree();
+    this.tree.collapseAll();
   }
 
   /** Lignes de données affichées : après filtres, tri et pagination. */
@@ -897,7 +940,7 @@ export class NgTableComponent<T = any> implements OnDestroy {
 
   /** Ouvre ou ferme le panneau latéral ; avec `tab`, affiche cet onglet. */
   toggleSidePanel(tab?: 'columns' | 'filters'): void {
-    this.panel.toggleSidePanel(tab);
+    this.panel.toggle(tab);
   }
 
   /** Peut-on défaire / rétablir une modification ? */
@@ -1180,6 +1223,7 @@ export class NgTableComponent<T = any> implements OnDestroy {
     this.viewport.measureAfterRender();
     this.sorting.animateAfterRender();
     this.viewport.observeRowHeights();
+    this.viewport.trackScrollGestures();
     this.filtering.followAdvancedFilter();
     this.live.flushOnResume();
     this.focus.restoreLostFocus();
@@ -1192,6 +1236,7 @@ export class NgTableComponent<T = any> implements OnDestroy {
     this.paging.clampPageIndex();
     this.filtering.preloadInlineFilterOptions();
     this.views.applyInitialViewOnce();
+    this.detail.followPanelNavigation();
   }
 
   ngOnDestroy(): void {

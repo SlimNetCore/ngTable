@@ -419,4 +419,153 @@ describe('NgTableComponent : pagination et mode distant', () => {
       expect((fixture.nativeElement as HTMLElement).querySelector('ng-table-paginator')).toBeNull();
     });
   });
+
+  describe('modèle serveur par blocs avec regroupement', () => {
+    // « Base » du serveur, triée par statut : 80 brouillons, puis 150 validées.
+    const ALL: Row[] = Array.from({length: 230}, (_, i) => ({
+      id: `${i}`, nom: `Client ${i}`, montant: 10, statut: i < 80 ? 'BROUILLON' : 'VALIDEE', actif: i % 2 === 0, date: '2026-01-01',
+    }));
+
+    /** Serveur de test : exclut les groupes repliés, découpe en blocs, et ne résume les groupes que sur demande. */
+    function groupedDatasource(levels: 1 | 2 = 1) {
+      const requests: NgTableBlockRequest[] = [];
+      const datasource: NgTableRemoteDatasource<Row> = {
+        getRows: (request) => {
+          requests.push(request);
+          const collapsed = (request.collapsedGroupPaths ?? (request.collapsedGroups ?? []).map((key) => [key])).map((path) => path.join('/'));
+          const kept = ALL.filter((row) => !collapsed.includes(row.statut) && !collapsed.includes(`${row.statut}/${row.actif}`));
+          const summary = (statut: string) => {
+            const rows = ALL.filter((row) => row.statut === statut);
+            const children = [false, true].map((actif) => ({key: `${actif}`, count: rows.filter((row) => row.actif === actif).length}));
+            return {key: statut, count: rows.length, aggregates: {montant: rows.length * 10}, ...(levels === 2 && !collapsed.includes(statut) ? {children} : {})};
+          };
+          // Deux niveaux : le serveur trie aussi par le second (inactifs d'abord).
+          const ordered = levels === 2 ? [...kept].sort((a, b) => a.statut.localeCompare(b.statut) || Number(a.actif) - Number(b.actif)) : kept;
+          return Promise.resolve({
+            rows: ordered.slice(request.startRow, request.endRow),
+            totalCount: ordered.length,
+            groupSummaries: request.groupSummariesNeeded ? [summary('BROUILLON'), summary('VALIDEE')] : undefined,
+          });
+        },
+      };
+      return {datasource, requests};
+    }
+
+    const settle = async (fixture: ComponentFixture<NgTableComponent>) => {
+      for (let turn = 0; turn < 3; turn++) {
+        await fixture.whenStable();
+        await Promise.resolve();
+      }
+    };
+    /** Les lignes rendues, en clair : en-têtes de groupe (niveau, état, libellé) et identifiants des lignes. */
+    const rendered = (fixture: ComponentFixture<NgTableComponent>) =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLTableRowElement>('tbody tr.group-row, tbody tr.data-row')].map((row) =>
+        row.classList.contains('group-row')
+          ? `${row.getAttribute('aria-level')}${row.getAttribute('aria-expanded') === 'false' ? '▸' : '▾'}${row.querySelector('.group-label')!.textContent!.replace(/\s+/g, ' ').trim()}`
+          : row.querySelector('td')!.textContent!.trim(),
+      );
+    const groupHeader = (fixture: ComponentFixture<NgTableComponent>, index: number) =>
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLTableRowElement>('tbody tr.group-row')[index];
+
+    it('les en-têtes de groupe se placent d’après les résumés du premier bloc ; les blocs suivants ne les redemandent pas', async () => {
+      const {datasource, requests} = groupedDatasource();
+      const {fixture, component} = await createTable({rows: [], dataMode: 'remote', remoteDatasource: datasource, groupBy: 'statut'});
+      await settle(fixture);
+
+      expect(requests[0]).toMatchObject({groupBy: 'statut', startRow: 0, endRow: 100, groupSummariesNeeded: true});
+      expect(rendered(fixture).slice(0, 3)).toEqual(['1▾Statut : Brouillon 80 ligne(s)', 'Client 0', 'Client 1']);
+      // 230 lignes et 2 en-têtes à faire défiler ; le compte de lignes reste celui du serveur.
+      expect(component.viewport.virtualCount()).toBe(232);
+      expect(component.remoteRowCount()).toBe(230);
+
+      // Position 81 : l'en-tête du second groupe, juste après les 80 brouillons ; puis la ligne 80 du serveur.
+      component.scrollToIndex(81);
+      await settle(fixture);
+      expect(rendered(fixture)).toContain('1▾Statut : Validée 150 ligne(s)');
+      const headerAt = rendered(fixture).indexOf('1▾Statut : Validée 150 ligne(s)');
+      expect(rendered(fixture)[headerAt + 1]).toBe('Client 80');
+      expect(requests.slice(1).every((request) => request.groupSummariesNeeded === false)).toBe(true);
+      expect(requests.map((request) => request.startRow)).toContain(100);
+    });
+
+    it('replier un groupe : ses lignes sortent de la liste, le serveur les exclut, sans recalculer les résumés', async () => {
+      const {datasource, requests} = groupedDatasource();
+      const {fixture, component} = await createTable({rows: [], dataMode: 'remote', remoteDatasource: datasource, groupBy: 'statut'});
+      const queries: unknown[] = [];
+      component.remoteQueryChange.subscribe((query) => queries.push(query));
+      await settle(fixture);
+
+      groupHeader(fixture, 0).click();
+      await settle(fixture);
+      // Les comptes des groupes ne dépendent pas de ce qui est replié : la table garde ses résumés.
+      expect(requests.at(-1)).toMatchObject({collapsedGroups: ['BROUILLON'], startRow: 0, groupSummariesNeeded: false});
+      expect(rendered(fixture).slice(0, 3)).toEqual(['1▸Statut : Brouillon 80 ligne(s)', '1▾Statut : Validée 150 ligne(s)', 'Client 80']);
+      expect(component.viewport.virtualCount()).toBe(152);
+      expect(queries).toEqual([]); // tout passe par getRows
+
+      // Tout replier : plus aucune ligne, seulement les deux en-têtes ; déplier ramène les lignes.
+      component.collapseAllGroups();
+      await settle(fixture);
+      expect(rendered(fixture)).toEqual(['1▸Statut : Brouillon 80 ligne(s)', '1▸Statut : Validée 150 ligne(s)']);
+      component.expandAllGroups();
+      await settle(fixture);
+      expect(rendered(fixture).slice(0, 2)).toEqual(['1▾Statut : Brouillon 80 ligne(s)', 'Client 0']);
+      expect(component.viewport.virtualCount()).toBe(232);
+    });
+
+    it('plusieurs niveaux : sous-groupes du serveur, repli d’un sous-groupe par son chemin', async () => {
+      const {datasource, requests} = groupedDatasource(2);
+      const {fixture, component} = await createTable({rows: [], dataMode: 'remote', remoteDatasource: datasource, groupBy: 'statut', groupLevels: ['actif']});
+      await settle(fixture);
+
+      expect(requests[0]).toMatchObject({groupBy: 'statut', groupLevels: ['actif'], groupSummariesNeeded: true});
+      expect(rendered(fixture).slice(0, 3).map((label) => label.slice(0, 2))).toEqual(['1▾', '2▾', 'Cl']);
+      // 230 lignes, 2 groupes et 4 sous-groupes.
+      expect(component.viewport.virtualCount()).toBe(236);
+
+      groupHeader(fixture, 1).click(); // replie Brouillon › inactifs (40 lignes)
+      await settle(fixture);
+      expect(requests.at(-1)).toMatchObject({collapsedGroupPaths: [['BROUILLON', 'false']], groupSummariesNeeded: false});
+      expect(rendered(fixture).slice(0, 3).map((label) => label.slice(0, 2))).toEqual(['1▾', '2▸', '2▾']);
+      expect(component.viewport.virtualCount()).toBe(196);
+    });
+
+    it('en-têtes collants : ceux du groupe en cours restent en tête de la zone quand leur ligne en est sortie', async () => {
+      const {datasource} = groupedDatasource(2);
+      const {fixture, component} = await createTable({
+        rows: [], dataMode: 'remote', remoteDatasource: datasource, groupBy: 'statut', groupLevels: ['actif'], stickyGroupHeaders: true,
+      });
+      await settle(fixture);
+      const first = () => rendered(fixture).slice(0, 3).map((label) => label.slice(0, 2));
+      expect(first()).toEqual(['1▾', '2▾', 'Cl']);
+
+      // Au milieu du second sous-groupe de Brouillon : ses deux en-têtes sont remis en tête, puis les lignes.
+      component.scrollToIndex(70);
+      await settle(fixture);
+      expect(rendered(fixture).slice(0, 2).map((label) => label.slice(0, 2))).toEqual(['1▾', '2▾']);
+      expect(rendered(fixture)[0]).toContain('Brouillon 80 ligne(s)');
+      expect(rendered(fixture)[1]).toContain('40 ligne(s)');
+      expect(rendered(fixture)[2]).toMatch(/^Client \d+$/);
+      const extras = (fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr.group-row[data-ngt-group-extra]');
+      expect(extras).toHaveLength(2);
+      expect([...extras].every((row) => row.classList.contains('group-row--sticky'))).toBe(true);
+      // Les lignes gardent leur rang : les en-têtes rappelés ne le décalent pas.
+      const row = (fixture.nativeElement as HTMLElement).querySelector<HTMLTableRowElement>('tbody tr.data-row')!;
+      const position = component.viewport.virtualRange()!.start;
+      expect(Number(row.getAttribute('aria-rowindex'))).toBe(position + 2); // rang à partir de 1, après la ligne d'en-têtes
+    });
+
+    it('changer le tri repart du début et redemande les résumés', async () => {
+      const {datasource, requests} = groupedDatasource();
+      const {fixture, component} = await createTable({rows: [], dataMode: 'remote', remoteDatasource: datasource, groupBy: 'statut'});
+      await settle(fixture);
+      const before = requests.length;
+
+      component.sorting.onHeaderSort(component.columns()[0]);
+      await settle(fixture);
+      expect(requests.length).toBeGreaterThan(before);
+      expect(requests[before]).toMatchObject({startRow: 0, groupBy: 'statut', groupSummariesNeeded: true});
+      expect(rendered(fixture)[0]).toBe('1▾Statut : Brouillon 80 ligne(s)');
+    });
+  });
 });
