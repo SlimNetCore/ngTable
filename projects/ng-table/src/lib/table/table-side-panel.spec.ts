@@ -18,16 +18,16 @@ function createPanel(options: {open?: boolean; pinned?: boolean} = {}) {
 describe('TableSidePanel', () => {
   it('ouvre le panneau, puis le referme au second appel', () => {
     const {host, panel} = createPanel();
-    panel.toggleSidePanel();
+    panel.toggle();
     expect(host.sidePanelOpen()).toBe(true);
-    panel.toggleSidePanel();
+    panel.toggle();
     expect(host.sidePanelOpen()).toBe(false);
   });
 
   it('demander un autre onglet le montre sans refermer le panneau', () => {
     const {host, panel} = createPanel({open: true});
-    panel.toggleSidePanel('filters');
-    expect(panel.sidePanelTab()).toBe('filters');
+    panel.toggle('filters');
+    expect(panel.tab()).toBe('filters');
     expect(host.sidePanelOpen()).toBe(true);
   });
 
@@ -47,6 +47,6 @@ describe('TableSidePanel', () => {
   });
 
   it('dérive l’identifiant du panneau de celui de l’éditeur', () => {
-    expect(createPanel().panel.sidePanelId).toBe('ngt-side-panel-7');
+    expect(createPanel().panel.id).toBe('ngt-side-panel-7');
   });
 });

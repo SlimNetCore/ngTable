@@ -63,7 +63,7 @@ describe('NgTableComponent : accessibilité', () => {
 
     it('panneau latéral : motif « tabs » complet (liste d’onglets seule, lien avec le contenu, flèches)', async () => {
       const {fixture, component} = await createTable({sidePanel: true});
-      component.panel.toggleSidePanel();
+      component.panel.toggle();
       await fixture.whenStable();
       const list = el(fixture).querySelector<HTMLElement>('[role="tablist"]')!;
       const tabs = () => [...list.querySelectorAll<HTMLElement>('[role="tab"]')];

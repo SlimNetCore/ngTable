@@ -66,7 +66,7 @@ export type TableRenderHost<T> = Pick<
   readonly remote: Pick<TableRemoteBlocks<T>, 'blockCache' | 'blockMode' | 'blockRowIndex' | 'blockVersion'>;
   readonly reuse: Pick<TableRowReuse<T>, 'rowReuseActive' | 'rowSlotIndexes' | 'rowSlotOfItem' | 'rowSlots'>;
   readonly sticky: Pick<TableSticky<T>, 'stickyCells'>;
-  readonly tree: Pick<TableTree<T>, 'treeActive' | 'treeFilterActive'>;
+  readonly tree: Pick<TableTree<T>, 'active' | 'filterActive'>;
   readonly viewport: Pick<TableViewport<T>, 'virtualRange'>;
 };
 
@@ -182,7 +182,7 @@ export class TableRender<T> {
     if (this.table.fillHandle()) {
       return ids; // la poignée de recopie peut se poser sur n'importe quelle cellule
     }
-    const lead = this.table.tree.treeActive() ? this.leadColumnId() : null;
+    const lead = this.table.tree.active() ? this.leadColumnId() : null;
     for (const column of this.table.columns()) {
       if (!column.sparkline && !column.cellTemplate && !column.cell && !column.editable && !column.copy && column.textOverflow !== 'wrap' && column.id !== lead) {
         ids.add(column.id);
@@ -414,7 +414,7 @@ export class TableRender<T> {
   }
 
   /** Liste vide alors qu'un filtre ou une recherche est actif : l'état vide propose de les réinitialiser. */
-  readonly emptyBecauseFiltered = computed(() => this.table.tree.treeFilterActive());
+  readonly emptyBecauseFiltered = computed(() => this.table.tree.filterActive());
 
   /** Message affiché quand la liste est vide — `[emptyLabel]` si fourni, sinon le défaut de `[labels]`. */
   resolvedEmptyLabel(): string {

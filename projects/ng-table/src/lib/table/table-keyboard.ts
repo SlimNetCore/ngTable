@@ -41,7 +41,7 @@ export type TableKeyboardHost<T> = Pick<
   readonly reuse: Pick<TableRowReuse<T>, 'rowReuseActive' | 'rowSlotJumps'>;
   readonly rowMenu: Pick<TableContextMenu<T>, 'openRowContextMenuFromKeyboard'>;
   readonly selection: Pick<TableSelection<T>, 'commitSelection' | 'selectedKeysSet'>;
-  readonly tree: Pick<TableTree<T>, 'setTreeExpanded' | 'treeActive'>;
+  readonly tree: Pick<TableTree<T>, 'active' | 'setExpanded'>;
   readonly viewport: Pick<
     TableViewport<T>,
     'rowHeight' | 'scrollToIndex' | 'viewportHeight' | 'virtualActive' | 'virtualCount' | 'virtualRange'
@@ -184,10 +184,10 @@ export class TableKeyboard<T> {
     }
 
     const item = this.gridItemAt(position.row);
-    if (this.table.tree.treeActive() && event.altKey && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
+    if (this.table.tree.active() && event.altKey && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
       if (item !== undefined && !(item instanceof NgTableGroupRow)) {
         event.preventDefault();
-        this.table.tree.setTreeExpanded(item, event.key === 'ArrowRight');
+        this.table.tree.setExpanded(item, event.key === 'ArrowRight');
         return;
       }
     }

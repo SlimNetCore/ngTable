@@ -26,7 +26,7 @@ export type TableDataHost<T> = Pick<
   readonly filtering: Pick<TableFiltering<T>, 'columnFilters' | 'globalSearchTerm'>;
   readonly live: Pick<TableLiveUpdates<T>, 'recordFlashes'>;
   readonly sorting: Pick<TableSorting<T>, 'sortStates'>;
-  readonly tree: Pick<TableTree<T>, 'treeActive' | 'treeExpansion' | 'treeFilterActive' | 'treeIndex' | 'treeNested'>;
+  readonly tree: Pick<TableTree<T>, 'active' | 'expansion' | 'filterActive' | 'index' | 'nested'>;
 };
 
 /** Données : magasin de lignes, filtrage et tri (dans la page ou en Web Worker), recherche. */
@@ -70,7 +70,7 @@ export class TableData<T> {
       this.table.workerCompute() &&
       !this.workerFailed() &&
       this.table.dataMode() === 'local' &&
-      !this.table.tree.treeActive() &&
+      !this.table.tree.active() &&
       (!!this.table.computeWorkerFactory() || typeof Worker !== 'undefined') &&
       this.sourceRows().length >= this.table.workerThreshold(),
   );
@@ -209,9 +209,9 @@ export class TableData<T> {
     // Arbre : une ligne reste affichée si elle correspond ou si un de ses descendants correspond.
     // L'ensemble est recalculé à chaque changement de données ou de filtre, donc le pipeline
     // repart de zéro (`deps`) : le mode arbre n'est pas incrémental.
-    const index = this.table.tree.treeIndex();
+    const index = this.table.tree.index();
     let treeInclude: Set<unknown> | null = null;
-    if (index && this.table.tree.treeFilterActive()) {
+    if (index && this.table.tree.filterActive()) {
       const matched: unknown[] = [];
       for (const row of this.sourceRows()) {
         if (baseMatches(row)) {
@@ -256,11 +256,11 @@ export class TableData<T> {
   /** Lignes affichables : le résultat du pipeline, ou, en mode arbre, ses nœuds visibles dans l'ordre de l'arbre. */
   readonly filteredSortedRows = computed(() => {
     const rows = this.pipelineRows();
-    const index = this.table.tree.treeIndex();
+    const index = this.table.tree.index();
     if (!index) {
       return rows;
     }
-    return layoutTree(rows, (row) => this.rowKey(row), index, this.table.tree.treeExpansion());
+    return layoutTree(rows, (row) => this.rowKey(row), index, this.table.tree.expansion());
   });
 
   /**
@@ -294,7 +294,7 @@ export class TableData<T> {
    * pour qu'une transaction s'applique toujours après le dernier `[rows]` reçu.
    */
   readonly syncedStore = computed(() => {
-    const rows = this.table.tree.treeNested()?.rows ?? this.table.rows();
+    const rows = this.table.tree.nested()?.rows ?? this.table.rows();
     const keyAccessor = this.table.rowKeyAccessor();
     if (keyAccessor !== this.storeKeyAccessor) {
       this.storeKeyAccessor = keyAccessor;

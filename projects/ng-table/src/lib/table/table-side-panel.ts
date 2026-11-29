@@ -11,7 +11,7 @@ export type TableSidePanelHost<T> = Pick<NgTableComponent<T>, 'sidePanelOpen' | 
 export class TableSidePanel<T> {
   constructor(private readonly table: TableSidePanelHost<T>) {}
 
-  readonly sidePanelTab = signal<'columns' | 'filters'>('columns');
+  readonly tab = signal<'columns' | 'filters'>('columns');
 
   /** Un clic à l'extérieur ferme le panneau, sauf s'il est fixé. */
   onDocumentClick(event: Event): void {
@@ -26,23 +26,23 @@ export class TableSidePanel<T> {
   }
 
   /** Voir `NgTableComponent.toggleSidePanel`. */
-  toggleSidePanel(tab?: 'columns' | 'filters'): void {
-    const switching = !!tab && this.sidePanelTab() !== tab;
+  toggle(tab?: 'columns' | 'filters'): void {
+    const switching = !!tab && this.tab() !== tab;
     if (tab) {
-      this.sidePanelTab.set(tab);
+      this.tab.set(tab);
     }
     // Un onglet différent de l'onglet affiché reste ouvert ; sinon on bascule ouvert / fermé.
     this.table.sidePanelOpen.update((open) => (switching && open ? true : !open));
   }
 
   /** Préfixe des identifiants du panneau latéral (onglets reliés à leur contenu). */
-  get sidePanelId(): string {
+  get id(): string {
     return this.table.cellEditing.editorErrorId.replace('editor-error', 'side-panel');
   }
 
   /** Onglets du panneau latéral (motif « tabs ») : les flèches, Début et Fin changent d'onglet et le focus suit. */
-  onSidePanelTabsKeydown(event: KeyboardEvent): void {
-    const current = this.sidePanelTab();
+  onTabsKeydown(event: KeyboardEvent): void {
+    const current = this.tab();
     let next: 'columns' | 'filters' | null = null;
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       next = current === 'columns' ? 'filters' : 'columns';
@@ -55,7 +55,7 @@ export class TableSidePanel<T> {
       return;
     }
     event.preventDefault();
-    this.sidePanelTab.set(next);
+    this.tab.set(next);
     (event.currentTarget as HTMLElement).querySelector<HTMLElement>(`[id$="-tab-${next}"]`)?.focus();
   }
 }

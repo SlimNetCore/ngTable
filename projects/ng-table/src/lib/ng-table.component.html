@@ -107,7 +107,7 @@
     }
 
     @if (sidePanel()) {
-      <button (click)="panel.toggleSidePanel()" [attr.aria-expanded]="sidePanelOpen()" class="ngt-side-panel-toggle" [attr.aria-pressed]="sidePanelOpen()"
+      <button (click)="panel.toggle()" [attr.aria-expanded]="sidePanelOpen()" class="ngt-side-panel-toggle" [attr.aria-pressed]="sidePanelOpen()"
               ngt-stroked-button type="button">
         <ng-table-icon aria-hidden="true" name="dock_to_left"/>
         {{ effectiveLabels().sidePanelButton }}
@@ -391,15 +391,15 @@
         <!-- Motif « tabs » : la liste ne contient que les onglets (épingler et fermer sont à côté), un seul est dans
              l'ordre de tabulation, les flèches passent de l'un à l'autre, chacun désigne le contenu qu'il commande. -->
         <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -- délégation : ce sont les onglets qui reçoivent le focus -->
-        <div (keydown)="panel.onSidePanelTabsKeydown($event)" [attr.aria-label]="effectiveLabels().sidePanelTitle" class="ngt-side-panel__tablist" role="tablist">
-          <button (click)="panel.sidePanelTab.set('columns')" [attr.aria-controls]="panel.sidePanelId + '-panel'" [attr.aria-selected]="panel.sidePanelTab() === 'columns'"
-                  [attr.tabindex]="panel.sidePanelTab() === 'columns' ? 0 : -1" [class.ngt-side-panel__tab--on]="panel.sidePanelTab() === 'columns'"
-                  [id]="panel.sidePanelId + '-tab-columns'" class="ngt-side-panel__tab" role="tab" type="button">
+        <div (keydown)="panel.onTabsKeydown($event)" [attr.aria-label]="effectiveLabels().sidePanelTitle" class="ngt-side-panel__tablist" role="tablist">
+          <button (click)="panel.tab.set('columns')" [attr.aria-controls]="panel.id + '-panel'" [attr.aria-selected]="panel.tab() === 'columns'"
+                  [attr.tabindex]="panel.tab() === 'columns' ? 0 : -1" [class.ngt-side-panel__tab--on]="panel.tab() === 'columns'"
+                  [id]="panel.id + '-tab-columns'" class="ngt-side-panel__tab" role="tab" type="button">
             {{ effectiveLabels().sidePanelColumns }}
           </button>
-          <button (click)="panel.sidePanelTab.set('filters')" [attr.aria-controls]="panel.sidePanelId + '-panel'" [attr.aria-selected]="panel.sidePanelTab() === 'filters'"
-                  [attr.tabindex]="panel.sidePanelTab() === 'filters' ? 0 : -1" [class.ngt-side-panel__tab--on]="panel.sidePanelTab() === 'filters'"
-                  [id]="panel.sidePanelId + '-tab-filters'" class="ngt-side-panel__tab" role="tab" type="button">
+          <button (click)="panel.tab.set('filters')" [attr.aria-controls]="panel.id + '-panel'" [attr.aria-selected]="panel.tab() === 'filters'"
+                  [attr.tabindex]="panel.tab() === 'filters' ? 0 : -1" [class.ngt-side-panel__tab--on]="panel.tab() === 'filters'"
+                  [id]="panel.id + '-tab-filters'" class="ngt-side-panel__tab" role="tab" type="button">
             {{ effectiveLabels().sidePanelFilters }}
             @if (filtering.activeFilterSummaries().length > 0) {
               <span class="ngt-side-panel__badge">{{ filtering.activeFilterSummaries().length }}</span>
@@ -416,8 +416,8 @@
           <ng-table-icon aria-hidden="true" name="close"/>
         </button>
       </div>
-      <div [attr.aria-labelledby]="panel.sidePanelId + '-tab-' + panel.sidePanelTab()" [id]="panel.sidePanelId + '-panel'" class="ngt-side-panel__body" role="tabpanel">
-        @if (panel.sidePanelTab() === 'columns') {
+      <div [attr.aria-labelledby]="panel.id + '-tab-' + panel.tab()" [id]="panel.id + '-panel'" class="ngt-side-panel__body" role="tabpanel">
+        @if (panel.tab() === 'columns') {
           @for (column of columnLayout.columnsMenuItems(); track column.id) {
             <div class="ngt-side-panel__column">
               <ng-table-checkbox (checkedChange)="columnLayout.onToggleColumnVisibility(column.id, $event.checked)" [checked]="columnLayout.isColumnVisible(column.id)"
@@ -777,8 +777,8 @@
               (dragover)="rowMove.onRowDragOver($event, row)"
               (drop)="rowMove.onRowDrop($event, row)"
               (keydown)="keyboard.onRowKeydown($event, row)"
-              [attr.aria-expanded]="detailRowTemplate() && !render.pinInfo(row) ? (detail.hasDetailToggle(row) ? detail.isDetailExpanded(rowIndex, row) : null) : tree.treeAriaExpanded(row)"
-              [attr.aria-level]="tree.treeActive() ? tree.treeDepth(row) + 1 : grouping.groupColumns().length > 0 && !render.pinInfo(row) ? grouping.groupColumns().length + 1 : null"
+              [attr.aria-expanded]="detailRowTemplate() && !render.pinInfo(row) ? (detail.hasDetailToggle(row) ? detail.isDetailExpanded(rowIndex, row) : null) : tree.ariaExpanded(row)"
+              [attr.aria-level]="tree.active() ? tree.depth(row) + 1 : grouping.groupColumns().length > 0 && !render.pinInfo(row) ? grouping.groupColumns().length + 1 : null"
               [attr.aria-rowindex]="aria.ariaRowIndex(row)"
               [attr.data-ngt-drop]="rowMove.rowDropAttr(row)"
               [class.ngt-row-dragging]="rowMove.isRowDragging(row)"
@@ -900,13 +900,13 @@
                   <div class="cell-content" [class.cell-content--hidden]="cellEditing.isEditing(row, column) || cellEditing.isInlineCheckbox(row, column)"
                        [class.cell-content--fill]="column.cell?.type === 'dataBar' || column.cell?.type === 'colorScale' || column.cell?.type === 'progress'"
                        [class.cell-content--wrap]="column.textOverflow === 'wrap'">
-                    @if (tree.treeActive() && column.id === render.leadColumnId()) {
-                      <span [style.width.px]="tree.treeDepth(row) * treeIndent()" aria-hidden="true" class="ngt-tree-indent"></span>
-                      @if (tree.treeHasChildren(row)) {
-                        <button (click)="tree.onTreeToggle($event, row)" [attr.aria-expanded]="tree.isTreeExpanded(row)"
-                                [attr.aria-label]="tree.isTreeExpanded(row) ? effectiveLabels().treeCollapse : effectiveLabels().treeExpand"
+                    @if (tree.active() && column.id === render.leadColumnId()) {
+                      <span [style.width.px]="tree.depth(row) * treeIndent()" aria-hidden="true" class="ngt-tree-indent"></span>
+                      @if (tree.hasChildren(row)) {
+                        <button (click)="tree.onToggle($event, row)" [attr.aria-expanded]="tree.isExpanded(row)"
+                                [attr.aria-label]="tree.isExpanded(row) ? effectiveLabels().treeCollapse : effectiveLabels().treeExpand"
                                 class="ngt-tree-toggle" type="button">
-                          <ng-table-icon aria-hidden="true" [name]="tree.isTreeExpanded(row) ? 'expand_more' : 'chevron_right'"/>
+                          <ng-table-icon aria-hidden="true" [name]="tree.isExpanded(row) ? 'expand_more' : 'chevron_right'"/>
                         </button>
                       } @else {
                         <span aria-hidden="true" class="ngt-tree-toggle"></span>

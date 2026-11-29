@@ -865,17 +865,17 @@ export class NgTableComponent<T = any> implements OnDestroy {
 
   /** Déplie ou replie un nœud. Sans effet pour une ligne sans enfants. */
   setTreeExpanded(row: T, expanded: boolean): void {
-    this.tree.setTreeExpanded(row, expanded);
+    this.tree.setExpanded(row, expanded);
   }
 
   /** Déplie tous les nœuds de l'arbre. */
   expandAllTree(): void {
-    this.tree.expandAllTree();
+    this.tree.expandAll();
   }
 
   /** Replie tous les nœuds de l'arbre. */
   collapseAllTree(): void {
-    this.tree.collapseAllTree();
+    this.tree.collapseAll();
   }
 
   /** Lignes de données affichées : après filtres, tri et pagination. */
@@ -897,7 +897,7 @@ export class NgTableComponent<T = any> implements OnDestroy {
 
   /** Ouvre ou ferme le panneau latéral ; avec `tab`, affiche cet onglet. */
   toggleSidePanel(tab?: 'columns' | 'filters'): void {
-    this.panel.toggleSidePanel(tab);
+    this.panel.toggle(tab);
   }
 
   /** Peut-on défaire / rétablir une modification ? */

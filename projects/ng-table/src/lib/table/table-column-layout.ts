@@ -28,7 +28,7 @@ export type TableColumnLayoutHost<T> = Pick<
   readonly filtering: Pick<TableFiltering<T>, 'columnFilters' | 'requestFilterPositionUpdate' | 'withDefaultFilterKeys'>;
   readonly render: Pick<TableRender<T>, 'rowViews' | 'tableRows'>;
   readonly sorting: Pick<TableSorting<T>, 'sortStates'>;
-  readonly tree: Pick<TableTree<T>, 'treeActive'>;
+  readonly tree: Pick<TableTree<T>, 'active'>;
 };
 
 /** Colonnes affichées : visibilité, ordre, épinglage, largeurs, alignement, fenêtre de colonnes. */
@@ -166,7 +166,7 @@ export class TableColumnLayout<T> {
 
   /** Le glisser-déposer de lignes est actif : demandé, en mode local, sans tri ni regroupement. */
   private readonly rowDragActive = computed(
-    () => this.table.rowDrag() && this.table.dataMode() === 'local' && !this.table.tree.treeActive() && !this.table.groupBy() && !this.table.sorting.sortStates().some((sort) => !!sort.direction),
+    () => this.table.rowDrag() && this.table.dataMode() === 'local' && !this.table.tree.active() && !this.table.groupBy() && !this.table.sorting.sortStates().some((sort) => !!sort.direction),
   );
 
   readonly displayedColumnIds = computed(

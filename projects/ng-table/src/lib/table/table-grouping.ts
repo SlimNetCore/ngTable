@@ -41,7 +41,7 @@ export type TableGroupingHost<T> = Pick<
   readonly query: Pick<TableQueryState<T>, 'buildRemoteQuery' | 'emitRemoteQuery' | 'onQueryStateChanged'>;
   readonly remote: Pick<TableRemoteBlocks<T>, 'blockMode'>;
   readonly sorting: Pick<TableSorting<T>, 'sortState'>;
-  readonly tree: Pick<TableTree<T>, 'treeActive'>;
+  readonly tree: Pick<TableTree<T>, 'active'>;
   readonly viewport: Pick<TableViewport<T>, 'virtualRange'>;
 };
 
@@ -85,7 +85,7 @@ export class TableGrouping<T> {
 
   /** Des lignes se déplient (arbre, ligne détail, groupes) : `aria-expanded` n'est permis sur une ligne que dans un `treegrid`. */
   readonly rowsExpandable = computed(
-    () => this.table.tree.treeActive() || !!this.table.detailRowTemplate() || (this.groupColumns().length > 0 && this.groupsCollapsible()),
+    () => this.table.tree.active() || !!this.table.detailRowTemplate() || (this.groupColumns().length > 0 && this.groupsCollapsible()),
   );
 
   /** Résumés serveur par clé de groupe. */
@@ -108,7 +108,7 @@ export class TableGrouping<T> {
 
   private readonly groups = computed(() => {
     const column = this.groupColumn();
-    if (!column || this.table.tree.treeActive()) {
+    if (!column || this.table.tree.active()) {
       return null;
     }
     if (this.table.dataMode() === 'remote') {
