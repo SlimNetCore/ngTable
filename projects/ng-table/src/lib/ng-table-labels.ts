@@ -208,6 +208,11 @@ export interface NgTableLabels {
   /** Bouton natif du master/detail. */
   detailExpand: string;
   detailCollapse: string;
+  /** Détail en panneau (`[detailRowMode]="'panel'"`) : titre et nom accessible du panneau. */
+  detailPanelTitle: string;
+  detailPanelClose: string;
+  detailPanelPrevious: string;
+  detailPanelNext: string;
   /** En-tête (lu par les lecteurs d'écran) de la colonne du bouton de détail. */
   detailColumn: string;
   /** Paginateur intégré. `{from}`, `{to}` et `{total}` sont remplacés. */
@@ -409,6 +414,10 @@ export const NG_TABLE_DEFAULT_LABELS: NgTableLabels = {
   treeCollapse: 'Replier',
   detailExpand: 'Afficher le détail',
   detailCollapse: 'Masquer le détail',
+  detailPanelTitle: 'Détail',
+  detailPanelClose: 'Fermer le détail',
+  detailPanelPrevious: 'Ligne précédente',
+  detailPanelNext: 'Ligne suivante',
   detailColumn: 'Détail',
   paginatorLabel: 'Pagination',
   paginatorItemsPerPage: 'Éléments par page',
@@ -609,6 +618,10 @@ export const NG_TABLE_LABELS_EN: NgTableLabels = {
   treeCollapse: 'Collapse',
   detailExpand: 'Show details',
   detailCollapse: 'Hide details',
+  detailPanelTitle: 'Details',
+  detailPanelClose: 'Close details',
+  detailPanelPrevious: 'Previous row',
+  detailPanelNext: 'Next row',
   detailColumn: 'Details',
   paginatorLabel: 'Pagination',
   paginatorItemsPerPage: 'Items per page',

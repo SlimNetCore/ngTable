@@ -233,6 +233,12 @@ export class NgTableComponent<T = any> implements OnDestroy {
   /** Uncontrolled mode: only one detail row expanded at a time. */
   readonly detailRowAccordion = input(false);
   /**
+   * Où le détail s'affiche : `'row'` (défaut) sous la ligne, `'panel'` dans un panneau à droite de la table. En
+   * panneau, une seule ligne est ouverte à la fois, et des boutons passent à la ligne précédente ou suivante sans le
+   * refermer. Le gabarit est le même : `[detailRowTemplate]`.
+   */
+  readonly detailRowMode = input<'row' | 'panel'>('row');
+  /**
    * Bouton natif déplier / replier : dès qu'un `detailRowTemplate` est fourni, une colonne étroite en tête de table porte un
    * chevron par ligne (clavier, `aria-expanded`). `false` le retire, pour garder votre propre bouton ou le seul clic sur la ligne.
    * En mode contrôlé (`detailRowWhen` / `expandedRowKeys`), le bouton émet `(detailToggle)` : à vous de mettre l'état à jour.

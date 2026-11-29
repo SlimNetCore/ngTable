@@ -108,6 +108,7 @@
  */
 .table-viewport {
   position: relative;
+  container: ngt-viewport / inline-size;
 }
 
 .table-wrap {
@@ -1665,6 +1666,100 @@
 .table-viewport--docked > .table-wrap {
   flex: 1 1 0;
   min-width: 0;
+}
+
+/* Détail de ligne en panneau : ancré à droite de la table, qui garde le reste de la largeur. */
+.ngt-detail-panel {
+  display: flex;
+  flex: 0 0 min(var(--ngt-detail-panel-width, 340px), 50%);
+  flex-direction: column;
+  order: 2;
+  min-width: 0;
+  border-top: 1px solid var(--ngt-border, var(--app-border, rgba(20, 33, 43, 0.09)));
+  border-inline-start: 1px solid var(--ngt-border, var(--app-border, rgba(20, 33, 43, 0.09)));
+  background: var(--ngt-detail-bg, color-mix(in srgb, var(--ngt-primary, var(--app-primary, #2f6fa8)) 4%, var(--ngt-surface, var(--app-surface, #ffffff))));
+}
+
+/* Une table sans hauteur maximale peut être bien plus haute que la fenêtre : la barre et le contenu du panneau
+   restent en vue pendant que la page défile. */
+.ngt-detail-panel__bar {
+  position: sticky;
+  top: var(--ngt-detail-panel-top, 0px);
+  z-index: 1;
+  background: inherit;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px 6px 14px;
+  border-bottom: 1px solid var(--ngt-border, var(--app-border, rgba(20, 33, 43, 0.09)));
+}
+
+.ngt-detail-panel__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ngt-detail-panel__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ngt-radius-button, 6px);
+  background: transparent;
+  color: var(--ngt-text-muted, var(--app-muted, #4f6573));
+  cursor: pointer;
+}
+
+.ngt-detail-panel__button:hover:not(:disabled) {
+  background: var(--ngt-hover-surface, var(--app-hover-surface, rgba(20, 33, 43, 0.06)));
+}
+
+.ngt-detail-panel__button:focus-visible {
+  outline: 2px solid var(--ngt-primary, var(--app-primary, #2f6fa8));
+  outline-offset: -2px;
+}
+
+.ngt-detail-panel__button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ngt-detail-panel__button--previous ng-table-icon {
+  transform: rotate(180deg);
+}
+
+.ngt-detail-panel__body {
+  position: sticky;
+  top: calc(var(--ngt-detail-panel-top, 0px) + 45px);
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: calc(100vh - var(--ngt-detail-panel-top, 0px) - 45px);
+  overflow: auto;
+  padding: 14px;
+}
+
+/* Table à l'étroit : le panneau prend toute la largeur, au-dessus de la table. */
+@container ngt-viewport (max-width: 600px) {
+  .ngt-detail-panel {
+    position: absolute;
+    inset: 0;
+    z-index: 210;
+    border-inline-start: 0;
+    background: var(--ngt-surface, var(--app-surface, #ffffff));
+  }
+}
+
+@media (forced-colors: active) {
+  .ngt-detail-panel {
+    border: 1px solid CanvasText;
+  }
 }
 
 .ngt-side-panel--docked {

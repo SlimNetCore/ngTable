@@ -381,7 +381,7 @@
     </div>
   }
 
-  <div [attr.aria-busy]="data.busy() ? 'true' : null" [class.table-viewport--docked]="sidePanel() && sidePanelOpen() && sidePanelPinned()"
+  <div [attr.aria-busy]="data.busy() ? 'true' : null" [class.table-viewport--docked]="(sidePanel() && sidePanelOpen() && sidePanelPinned()) || !!detail.panelRow()"
        [class.table-viewport--loading]="data.busy()" class="table-viewport">
   @if (sidePanel() && sidePanelOpen()) {
     <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -- seul Échap ferme, géré par keydown -->
@@ -454,6 +454,29 @@
             </button>
           }
         }
+      </div>
+    </aside>
+  }
+  @if (detail.panelRow(); as panelRow) {
+    <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -- seul Échap ferme, géré par keydown -->
+    <aside (keydown.escape)="detail.closePanel()" [attr.aria-label]="effectiveLabels().detailPanelTitle" class="ngt-detail-panel">
+      <div class="ngt-detail-panel__bar">
+        <span class="ngt-detail-panel__title">{{ effectiveLabels().detailPanelTitle }}</span>
+        <button (click)="detail.showPanelNeighbour(-1)" [attr.aria-label]="effectiveLabels().detailPanelPrevious" [disabled]="!detail.panelNeighbour(-1)"
+                [title]="effectiveLabels().detailPanelPrevious" class="ngt-detail-panel__button ngt-detail-panel__button--previous" type="button">
+          <ng-table-icon aria-hidden="true" name="expand_more"/>
+        </button>
+        <button (click)="detail.showPanelNeighbour(1)" [attr.aria-label]="effectiveLabels().detailPanelNext" [disabled]="!detail.panelNeighbour(1)"
+                [title]="effectiveLabels().detailPanelNext" class="ngt-detail-panel__button" type="button">
+          <ng-table-icon aria-hidden="true" name="expand_more"/>
+        </button>
+        <button (click)="detail.closePanel()" [attr.aria-label]="effectiveLabels().detailPanelClose" [title]="effectiveLabels().detailPanelClose"
+                class="ngt-detail-panel__button" type="button">
+          <ng-table-icon aria-hidden="true" name="close"/>
+        </button>
+      </div>
+      <div class="ngt-detail-panel__body">
+        <ng-container *ngTemplateOutlet="detailRowTemplate()!; context: { $implicit: panelRow, row: panelRow }"/>
       </div>
     </aside>
   }

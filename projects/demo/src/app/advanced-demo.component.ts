@@ -145,6 +145,7 @@ function addDays(isoDay: string, days: number): string {
       [loadingTemplate]="customLoader() ? loaderTpl : null"
       [detailRowTemplate]="detailRows() ? detailTpl : null"
       [detailRowAccordion]="true"
+      [detailRowMode]="detailPanel() ? 'panel' : 'row'"
       [rowContextMenuEnabled]="contextMenu()"
       [rowContextMenuTemplate]="contextMenuTpl"
       [viewsEnabled]="true"
@@ -288,6 +289,7 @@ export class AdvancedDemoComponent {
   protected readonly selection = signal(true);
   protected readonly actionBar = signal(true);
   protected readonly detailRows = signal(true);
+  protected readonly detailPanel = signal(false);
   protected readonly contextMenu = signal(true);
   protected readonly columnsMenu = signal(true);
   protected readonly compact = signal(false);
@@ -314,6 +316,7 @@ export class AdvancedDemoComponent {
     {label: 'Sélection', value: this.selection},
     {label: 'Barre d’actions de sélection', value: this.actionBar},
     {label: 'Ligne détail', value: this.detailRows},
+    {label: 'Détail en panneau latéral', value: this.detailPanel},
     {label: 'Menu contextuel', value: this.contextMenu},
     {label: 'Bouton Colonnes', value: this.columnsMenu},
     {label: 'Densité compacte', value: this.compact},

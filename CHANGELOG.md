@@ -4,6 +4,9 @@ Toutes les évolutions notables de `@sbourahla/ng-table`. Format inspiré de [Ke
 
 ## [Non publié]
 
+- **Détail de ligne en panneau latéral** : `[detailRowMode]="'panel'"` montre le gabarit `[detailRowTemplate]` dans un panneau à droite de la table au lieu de le déplier sous la ligne. Une seule ligne est ouverte à la fois ; des boutons passent à la ligne précédente ou suivante sans refermer, Échap et le bouton de fermeture replient. Le panneau reste en vue quand la page défile, et prend toute la largeur quand la table fait 600 px ou moins. Modes contrôlé (`[expandedRowKeys]`) et non contrôlé. Largeur : `--ngt-detail-panel-width` (340 px). Quatre libellés ajoutés dans les cinq langues (`detailPanelTitle`, `detailPanelClose`, `detailPanelPrevious`, `detailPanelNext`).
+- **Code** : chaque classe de `lib/table/` déclare ce qu'elle lit du composant et des autres classes par un type `…Host` (544 dépendances déclarées), au lieu de recevoir le composant entier ; elle se construit et se teste seule. Les membres de l'arbre et du panneau latéral perdent leur préfixe redondant (`tree.depth`, `panel.toggle`). Aucun changement d'API.
+
 ## [6.0.1] — 2026-11-26
 
 - **Attributs `cdk-*` retirés du gabarit.** Ils n'avaient plus de directive derrière eux depuis la 6.0.0 (`cdk-table`, `cdk-header-row`, `cdk-row`, `cdk-cell`, `cdk-footer-row`…). Les classes `cdk-*` et les rôles restent. **À vérifier si vos styles ou vos tests ciblaient un attribut** : `tr[cdk-row]` devient `tr.cdk-row`.
