@@ -179,3 +179,24 @@ test('poignée de ligne inactive : la liste regroupée est donnée comme raison,
   expect(log.slice(before).join(' | '), 'l’activation annonce la raison').toMatch(/Déplacement indisponible : la liste est regroupée/);
   expect(await handle.getAttribute('aria-pressed'), 'la ligne n’est pas saisie').toBe('false');
 });
+
+test('poignée de ligne inactive : la liste triée est donnée comme raison, à la lecture et à l’activation', async ({page, nvda}) => {
+  await open(page, 'avance');
+  await nvda.navigateToWebContent();
+  await page.locator('th.cdk-column-reference .header-button').focus();
+  await nvda.press('Enter'); // tri sur la référence : l'ordre n'est plus celui de la liste
+  await page.waitForTimeout(1500);
+  const handle = page.locator('tr.data-row .ngt-row-handle').first();
+  await handle.focus();
+  await nvda.perform(nvda.keyboardCommands.reportCurrentFocus);
+  const onHandle = await nvda.lastSpokenPhrase();
+  const before = (await nvda.spokenPhraseLog()).length;
+  await nvda.press('Enter');
+  await page.waitForTimeout(1500);
+  const log = await nvda.spokenPhraseLog();
+  journal('poignee-inactive-tri', log);
+  expect(onHandle, 'la poignée dit pourquoi elle est inactive').toMatch(/Déplacement indisponible : la liste est triée/);
+  expect(onHandle, 'elle est annoncée comme indisponible').toMatch(/non disponible|indisponible|unavailable/i);
+  expect(log.slice(before).join(' | '), 'l’activation annonce la raison').toMatch(/Déplacement indisponible : la liste est triée/);
+  expect(await handle.getAttribute('aria-pressed'), 'la ligne n’est pas saisie').toBe('false');
+});
