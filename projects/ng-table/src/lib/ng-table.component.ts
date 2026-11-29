@@ -48,6 +48,7 @@ import type {
   NgTableContextMenuEvent,
   NgTableCopyEvent,
   NgTableDataMode,
+  NgTableDetailPanelEvent,
   NgTableDetailToggleEvent,
   NgTableExportMode,
   NgTableGroupSummary,
@@ -248,6 +249,20 @@ export class NgTableComponent<T = any> implements OnDestroy {
    * refermer. Le gabarit est le même : `[detailRowTemplate]`.
    */
   readonly detailRowMode = input<'row' | 'panel'>('row');
+  /** Largeur du panneau de détail en pixels ; `null` : la largeur par défaut. L'utilisateur la change en tirant le bord du panneau. */
+  readonly detailPanelWidth = model<number | null>(null);
+  /**
+   * Clé du stockage local où retenir la largeur du panneau de détail : elle est relue au chargement et réécrite à
+   * chaque redimensionnement. Sans clé (défaut), rien n'est stocké.
+   */
+  readonly detailPanelStorageKey = input<string | null>(null);
+  /** Panneau de détail agrandi : il recouvre la grille. */
+  readonly detailPanelMaximized = model(false);
+  /**
+   * Le détail de la ligne montrée est en cours de chargement (mode distant) : le panneau l'indique. À poser à `true`
+   * quand `(detailPanelChange)` déclenche une requête, à `false` quand la réponse est là.
+   */
+  readonly detailPanelLoading = input(false);
   /**
    * Bouton natif déplier / replier : dès qu'un `detailRowTemplate` est fourni, une colonne étroite en tête de table porte un
    * chevron par ligne (clavier, `aria-expanded`). `false` le retire, pour garder votre propre bouton ou le seul clic sur la ligne.
@@ -656,6 +671,11 @@ export class NgTableComponent<T = any> implements OnDestroy {
   readonly sortsChange = output<NgTableSortChange[]>();
   readonly cellCopied = output<NgTableCopyEvent<T>>();
   readonly detailToggle = output<NgTableDetailToggleEvent<T>>();
+  /**
+   * La ligne que montre le panneau de détail a changé (ouverture, précédent, suivant, fermeture). En mode distant,
+   * c'est le moment de demander le détail de `row` au serveur.
+   */
+  readonly detailPanelChange = output<NgTableDetailPanelEvent<T>>();
   /** Emitted when the internal column picker toggles a column visibility. */
   readonly columnVisibilityChange = output<Record<string, boolean>>();
   /** Emitted whenever the user drags a column header to a new position. */
@@ -1208,6 +1228,7 @@ export class NgTableComponent<T = any> implements OnDestroy {
     this.paging.clampPageIndex();
     this.filtering.preloadInlineFilterOptions();
     this.views.applyInitialViewOnce();
+    this.detail.followPanelNavigation();
   }
 
   ngOnDestroy(): void {

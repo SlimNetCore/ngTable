@@ -1,18 +1,36 @@
 @if (table.detail.panelRow(); as panelRow) {
   <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -- seul Échap ferme, géré par keydown -->
-  <aside (keydown.escape)="table.detail.closePanel()" [attr.aria-label]="table.effectiveLabels().detailPanelTitle" class="ngt-detail-panel">
+  <aside (keydown.escape)="table.detail.closePanel()" [attr.aria-busy]="table.detail.panelBusy() ? 'true' : null"
+         [attr.aria-label]="table.effectiveLabels().detailPanelTitle" [class.ngt-detail-panel--busy]="table.detail.panelBusy()"
+         [class.ngt-detail-panel--max]="table.detailPanelMaximized()" [style.flex-basis.px]="table.detailPanelMaximized() ? null : table.detailPanelWidth()"
+         class="ngt-detail-panel">
+    @if (!table.detailPanelMaximized()) {
+      <div (keydown)="table.detail.onPanelResizeKeydown($event)" (pointerdown)="table.detail.onPanelResizeStart($event)"
+           [attr.aria-label]="table.effectiveLabels().detailPanelResize" [attr.aria-valuenow]="table.detailPanelWidth()"
+           aria-orientation="vertical" class="ngt-detail-panel__resize" role="separator" tabindex="0"></div>
+    }
     <div class="ngt-detail-panel__bar">
       <span class="ngt-detail-panel__title">{{ table.effectiveLabels().detailPanelTitle }}</span>
-      <button (click)="table.detail.showPanelNeighbour(-1)" [attr.aria-label]="table.effectiveLabels().detailPanelPrevious" [disabled]="!table.detail.panelNeighbour(-1)"
-              [title]="table.effectiveLabels().detailPanelPrevious" class="ngt-detail-panel__button ngt-detail-panel__button--previous" type="button">
+      <span aria-live="polite" class="ngt-detail-panel__position">{{ table.detail.panelPositionText() }}</span>
+      <button (click)="table.detail.showPanelNeighbour(-1)" [attr.aria-label]="table.effectiveLabels().detailPanelPrevious"
+              [disabled]="!table.detail.canShowPanelNeighbour(-1)" [title]="table.effectiveLabels().detailPanelPrevious"
+              class="ngt-detail-panel__button ngt-detail-panel__button--previous" type="button">
         <ng-table-icon aria-hidden="true" name="expand_more"/>
       </button>
-      <button (click)="table.detail.showPanelNeighbour(1)" [attr.aria-label]="table.effectiveLabels().detailPanelNext" [disabled]="!table.detail.panelNeighbour(1)"
-              [title]="table.effectiveLabels().detailPanelNext" class="ngt-detail-panel__button" type="button">
+      <button (click)="table.detail.showPanelNeighbour(1)" [attr.aria-label]="table.effectiveLabels().detailPanelNext"
+              [disabled]="!table.detail.canShowPanelNeighbour(1)" [title]="table.effectiveLabels().detailPanelNext"
+              class="ngt-detail-panel__button ngt-detail-panel__button--next" type="button">
         <ng-table-icon aria-hidden="true" name="expand_more"/>
+      </button>
+      <button (click)="table.detail.togglePanelMaximized()"
+              [attr.aria-label]="table.detailPanelMaximized() ? table.effectiveLabels().detailPanelRestore : table.effectiveLabels().detailPanelMaximize"
+              [attr.aria-pressed]="table.detailPanelMaximized()"
+              [title]="table.detailPanelMaximized() ? table.effectiveLabels().detailPanelRestore : table.effectiveLabels().detailPanelMaximize"
+              class="ngt-detail-panel__button ngt-detail-panel__button--maximize" type="button">
+        <ng-table-icon [name]="table.detailPanelMaximized() ? 'unfold_less' : 'unfold_more'" aria-hidden="true"/>
       </button>
       <button (click)="table.detail.closePanel()" [attr.aria-label]="table.effectiveLabels().detailPanelClose" [title]="table.effectiveLabels().detailPanelClose"
-              class="ngt-detail-panel__button" type="button">
+              class="ngt-detail-panel__button ngt-detail-panel__button--close" type="button">
         <ng-table-icon aria-hidden="true" name="close"/>
       </button>
     </div>

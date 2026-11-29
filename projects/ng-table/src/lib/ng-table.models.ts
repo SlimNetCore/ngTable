@@ -381,6 +381,16 @@ export interface NgTableCopyEvent<T = any> {
   row: T;
 }
 
+/** Ce que montre le panneau de détail (`[detailRowMode]="'panel'"`) : émis par `(detailPanelChange)`. */
+export interface NgTableDetailPanelEvent<T> {
+  /** Ligne montrée, ou `null` quand le panneau se ferme. */
+  row: T | null;
+  /** Rang de la ligne dans la liste entière, toutes pages comprises, à partir de 0 ; `-1` quand le panneau se ferme. */
+  index: number;
+  /** Nombre de lignes que le panneau peut parcourir. */
+  total: number;
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- défaut historique, conservé pour les usages non typés
 export interface NgTableDetailToggleEvent<T = any> {
   /** `null` quand toutes les lignes sont repliées d'un coup (`collapseAllDetails()`). */

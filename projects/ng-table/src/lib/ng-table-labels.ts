@@ -215,6 +215,12 @@ export interface NgTableLabels {
   detailPanelClose: string;
   detailPanelPrevious: string;
   detailPanelNext: string;
+  /** Position de la ligne montrée ; `{index}` (à partir de 1) et `{total}`. */
+  detailPanelPosition: string;
+  detailPanelMaximize: string;
+  detailPanelRestore: string;
+  /** Nom accessible du bord du panneau, que l'on tire pour le redimensionner. */
+  detailPanelResize: string;
   /** En-tête (lu par les lecteurs d'écran) de la colonne du bouton de détail. */
   detailColumn: string;
   /** Paginateur intégré. `{from}`, `{to}` et `{total}` sont remplacés. */
@@ -421,6 +427,10 @@ export const NG_TABLE_DEFAULT_LABELS: NgTableLabels = {
   detailPanelClose: 'Fermer le détail',
   detailPanelPrevious: 'Ligne précédente',
   detailPanelNext: 'Ligne suivante',
+  detailPanelPosition: 'Ligne {index} / {total}',
+  detailPanelMaximize: 'Agrandir le détail',
+  detailPanelRestore: 'Réduire le détail',
+  detailPanelResize: 'Largeur du panneau de détail',
   detailColumn: 'Détail',
   paginatorLabel: 'Pagination',
   paginatorItemsPerPage: 'Éléments par page',
@@ -626,6 +636,10 @@ export const NG_TABLE_LABELS_EN: NgTableLabels = {
   detailPanelClose: 'Close details',
   detailPanelPrevious: 'Previous row',
   detailPanelNext: 'Next row',
+  detailPanelPosition: 'Row {index} / {total}',
+  detailPanelMaximize: 'Maximize details',
+  detailPanelRestore: 'Restore details',
+  detailPanelResize: 'Details panel width',
   detailColumn: 'Details',
   paginatorLabel: 'Pagination',
   paginatorItemsPerPage: 'Items per page',

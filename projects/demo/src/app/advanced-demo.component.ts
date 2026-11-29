@@ -83,6 +83,14 @@ function addDays(isoDay: string, days: number): string {
             <mat-button-toggle value="xlsx">Excel</mat-button-toggle>
           </mat-button-toggle-group>
         </span>
+        <span>
+          <span class="setting-label">Densité</span>
+          <mat-button-toggle-group [value]="density()" (change)="density.set($event.value)">
+            <mat-button-toggle value="compact">Compacte</mat-button-toggle>
+            <mat-button-toggle value="default">Normale</mat-button-toggle>
+            <mat-button-toggle value="comfortable">Aérée</mat-button-toggle>
+          </mat-button-toggle-group>
+        </span>
         @for (setting of settings; track setting.label) {
           <mat-slide-toggle [checked]="setting.value()" (change)="setting.value.set($event.checked)">
             {{ setting.label }}
@@ -138,7 +146,7 @@ function addDays(isoDay: string, days: number): string {
       (selectionAction)="onSelectionAction($event)"
       [columnsMenuEnabled]="columnsMenu()"
       [referenceColumnSelectable]="true"
-      [density]="compact() ? 'compact' : 'default'"
+      [density]="density()"
       [stickyHeader]="stickyHeader()"
       [maxHeight]="stickyHeader() ? '60vh' : null"
       [loading]="loading()"
@@ -146,6 +154,7 @@ function addDays(isoDay: string, days: number): string {
       [detailRowTemplate]="detailRows() ? detailTpl : null"
       [detailRowAccordion]="true"
       [detailRowMode]="detailPanel() ? 'panel' : 'row'"
+      detailPanelStorageKey="ng-table-demo-detail-panel"
       [mobileLayout]="mobileCards() ? 'cards' : 'table'"
       [rowContextMenuEnabled]="contextMenu()"
       [rowContextMenuTemplate]="contextMenuTpl"
@@ -208,7 +217,7 @@ function addDays(isoDay: string, days: number): string {
           <code>[pageTrackingEnabled]</code>, <code>[(pageIndex)]</code>, <code>[(pageSize)]</code> et
           <code>(filteredCountChange)</code>.</li>
         <li>Export CSV ou Excel, sur une plage de pages.</li>
-        <li>Densité compacte, en-tête fixe, chargement (spinner ou modèle perso), textes en anglais.</li>
+        <li>Densité compacte, normale ou aérée, en-tête fixe, chargement (spinner ou modèle perso), textes en anglais.</li>
         <li>50 000 lignes pour éprouver les performances.</li>
       </ul>
     </div>
@@ -294,7 +303,7 @@ export class AdvancedDemoComponent {
   protected readonly mobileCards = signal(false);
   protected readonly contextMenu = signal(true);
   protected readonly columnsMenu = signal(true);
-  protected readonly compact = signal(false);
+  protected readonly density = signal<'default' | 'compact' | 'comfortable'>('default');
   protected readonly stickyHeader = signal(false);
   protected readonly wrapDescriptions = signal(false);
   protected readonly loading = signal(false);
@@ -322,7 +331,6 @@ export class AdvancedDemoComponent {
     {label: 'Cartes sur écran étroit', value: this.mobileCards},
     {label: 'Menu contextuel', value: this.contextMenu},
     {label: 'Bouton Colonnes', value: this.columnsMenu},
-    {label: 'Densité compacte', value: this.compact},
     {label: 'En-tête fixe (60vh)', value: this.stickyHeader},
     {label: 'Descriptions sur plusieurs lignes', value: this.wrapDescriptions},
     {label: 'Chargement', value: this.loading},

@@ -1850,7 +1850,9 @@
 
 /* Détail de ligne en panneau : ancré à droite de la table, qui garde le reste de la largeur. */
 .ngt-detail-panel {
+  position: relative;
   display: flex;
+  max-width: calc(100% - 160px); /* une largeur retenue plus grande que la place laisse toujours voir la grille */
   flex: 0 0 min(var(--ngt-detail-panel-width, 340px), 50%);
   flex-direction: column;
   order: 2;
@@ -1925,11 +1927,99 @@
   padding: 14px;
 }
 
+/* Agrandi : le panneau recouvre la grille. */
+.ngt-detail-panel--max {
+  position: absolute;
+  inset: 0;
+  max-width: none;
+  z-index: 210;
+  border-inline-start: 0;
+  background: var(--ngt-surface, var(--app-surface, #ffffff));
+}
+
+/* Bord du panneau : on le tire pour changer la largeur, ou on le règle aux flèches. */
+.ngt-detail-panel__resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: -4px;
+  z-index: 2;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.ngt-detail-panel__resize:hover,
+.ngt-detail-panel__resize:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, var(--ngt-primary, var(--app-primary, #2f6fa8)) 45%, transparent);
+}
+
+.ngt-detail-panel__position {
+  flex: 0 0 auto;
+  margin-inline-end: 4px;
+  color: var(--ngt-text-muted, var(--app-muted, #4f6573));
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* En attente (lignes d'une autre page, détail demandé au serveur) : un filet animé sous la barre, contenu atténué. */
+.ngt-detail-panel--busy .ngt-detail-panel__bar::after {
+  position: absolute;
+  inset-inline: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--ngt-primary, var(--app-primary, #2f6fa8));
+  animation: ngt-detail-busy 1.1s ease-in-out infinite;
+  content: '';
+}
+
+.ngt-detail-panel--busy .ngt-detail-panel__body {
+  opacity: 0.55;
+}
+
+@keyframes ngt-detail-busy {
+  0% {
+    transform: scaleX(0.05);
+    transform-origin: 0 50%;
+  }
+
+  50% {
+    transform: scaleX(1);
+    transform-origin: 0 50%;
+  }
+
+  100% {
+    transform: scaleX(0.05);
+    transform-origin: 100% 50%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ngt-detail-panel--busy .ngt-detail-panel__bar::after {
+    animation: none;
+  }
+}
+
+/* La ligne dont le panneau montre le détail est repérée dans la grille. */
+.ng-table.ngt-detail-in-panel tr.data-row.row-expanded > td.cdk-cell {
+  background-color: var(
+    --ngt-row-selected-bg,
+    color-mix(in srgb, var(--ngt-primary, var(--app-primary, #2f6fa8)) 9%, var(--ngt-surface, var(--app-surface, #ffffff)))
+  );
+}
+
+.ng-table.ngt-detail-in-panel tr.data-row.row-expanded > td.cdk-cell:first-child {
+  box-shadow: inset calc(3px * var(--ngt-dir, 1)) 0 0 var(--ngt-primary, var(--app-primary, #2f6fa8));
+}
+
 /* Table à l'étroit : le panneau prend toute la largeur, au-dessus de la table. */
 @container ngt-viewport (max-width: 600px) {
   .ngt-detail-panel {
     position: absolute;
     inset: 0;
+    max-width: none;
     z-index: 210;
     border-inline-start: 0;
     background: var(--ngt-surface, var(--app-surface, #ffffff));

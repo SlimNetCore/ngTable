@@ -1,22 +1,32 @@
-import {computed, signal} from '@angular/core';
+import {afterNextRender, computed, effect, signal, untracked} from '@angular/core';
 import {isDataItem, TableItem} from './internals';
 import type {NgTableComponent} from '../ng-table.component';
 import type {TableColumnLayout} from './table-column-layout';
 import type {TableData} from './table-data';
 import type {TablePaging} from './table-paging';
 import type {TableRender} from './table-render';
+import type {TableViewport} from './table-viewport';
 
 /** Ce que `TableDetail` lit de la table et des autres classes de `lib/table/`. */
 export type TableDetailHost<T> = Pick<
   NgTableComponent<T>,
-  'announce' | 'detailRowAccordion' | 'detailRowCanExpand' | 'detailRowMode' | 'detailRowTemplate' | 'detailRowWhen' | 'detailToggle' |
-  'effectiveLabels' | 'expandedRowKeys'
+  'announce' | 'detailPanelChange' | 'detailPanelLoading' | 'detailPanelMaximized' | 'detailPanelStorageKey' | 'detailPanelWidth' |
+  'detailRowAccordion' |
+  'detailRowCanExpand' | 'detailRowMode' | 'detailRowTemplate' | 'detailRowWhen' | 'detailToggle' | 'effectiveLabels' | 'expandedRowKeys' |
+  'injector' | 'pageIndex' | 'pageSize' | 'tableElement'
 > & {
   readonly columnLayout: Pick<TableColumnLayout<T>, 'displayedColumnIds'>;
   readonly data: Pick<TableData<T>, 'rowKey'>;
-  readonly paging: Pick<TablePaging<T>, 'displayedRows'>;
+  readonly paging: Pick<TablePaging<T>, 'displayedRows' | 'onPage' | 'pagingActive' | 'paginatorLength'>;
   readonly render: Pick<TableRender<T>, 'pinnedInfo'>;
+  readonly viewport: Pick<TableViewport<T>, 'scrollToIndex' | 'virtualActive'>;
 };
+
+/** Largeur minimale du panneau de détail, et place laissée à la grille quand on l'élargit (px). */
+const PANEL_MIN_WIDTH = 240;
+const GRID_MIN_WIDTH = 160;
+/** Pas du redimensionnement au clavier (px). */
+const PANEL_KEY_STEP = 24;
 
 /** Ligne détail : dépli, repli, accordéon ; affichage sous la ligne ou en panneau latéral. */
 export class TableDetail<T> {
@@ -153,20 +163,218 @@ export class TableDetail<T> {
     return index === -1 ? null : rows[index];
   });
 
-  /** Ligne que le panneau montrerait en avançant (`1`) ou en reculant (`-1`), ou `null` au bout de la liste. */
-  panelNeighbour(step: 1 | -1): T | null {
+  /** Décalage de la page courante dans la liste entière : les lignes des pages précédentes. */
+  private pageOffset(): number {
+    return this.table.paging.pagingActive() ? this.table.pageIndex() * this.table.pageSize() : 0;
+  }
+
+  /** Rang de la ligne du panneau dans la liste entière, toutes pages comprises, à partir de 0 ; `-1` sans ligne. */
+  readonly panelIndex = computed(() => {
+    const row = this.panelRow();
+    return row === null ? -1 : this.pageOffset() + this.table.paging.displayedRows().indexOf(row);
+  });
+
+  /** Nombre de lignes que le panneau peut parcourir : toutes les pages. */
+  readonly panelTotal = computed(() =>
+    this.table.paging.pagingActive() ? this.table.paging.paginatorLength() : this.table.paging.displayedRows().length,
+  );
+
+  /** « Ligne 3 / 120 » : position de la ligne montrée. */
+  readonly panelPositionText = computed(() =>
+    this.table.effectiveLabels().detailPanelPosition.replace('{index}', `${this.panelIndex() + 1}`).replace('{total}', `${this.panelTotal()}`),
+  );
+
+  /**
+   * Changement de page demandé par le panneau : au bout de la page, « suivant » passe à la page suivante et ouvrira
+   * sa première ligne (`'first'`), « précédent » la dernière de la page précédente (`'last'`). `rows` est la liste
+   * affichée au moment de la demande : tant qu'elle n'a pas changé, les lignes de la nouvelle page ne sont pas là
+   * (en mode distant, le serveur n'a pas encore répondu).
+   */
+  private readonly pendingPage = signal<{edge: 'first' | 'last'; rows: readonly T[]} | null>(null);
+
+  /** Le panneau attend quelque chose : les lignes d'une autre page, ou le détail de la ligne (`[detailPanelLoading]`). */
+  readonly panelBusy = computed(() => this.pendingPage() !== null || this.table.detailPanelLoading());
+
+  /** Ligne voisine dans la page courante, ou `null` au bout de la page. */
+  private neighbourInPage(step: 1 | -1): T | null {
     const current = this.panelRow();
     const candidates = this.panelCandidates();
     const index = current === null ? -1 : candidates.indexOf(current);
     return index === -1 ? null : (candidates[index + step] ?? null);
   }
 
-  /** Montre la ligne voisine dans le panneau, sans le refermer. */
+  /** Une autre page existe dans ce sens. */
+  private hasPage(step: 1 | -1): boolean {
+    if (!this.table.paging.pagingActive() || this.table.pageSize() <= 0) {
+      return false;
+    }
+    const pageIndex = this.table.pageIndex();
+    return step === 1 ? (pageIndex + 1) * this.table.pageSize() < this.panelTotal() : pageIndex > 0;
+  }
+
+  /** Le panneau peut avancer (`1`) ou reculer (`-1`) : une ligne voisine dans la page, ou une autre page. */
+  canShowPanelNeighbour(step: 1 | -1): boolean {
+    return this.panelRow() !== null && this.pendingPage() === null && (this.neighbourInPage(step) !== null || this.hasPage(step));
+  }
+
+  /**
+   * Montre la ligne voisine dans le panneau, sans le refermer, et l'amène en vue dans la grille. Au bout de la page,
+   * change de page (en mode distant, la table émet la requête comme pour le paginateur) puis ouvre la première ou
+   * la dernière ligne de la nouvelle page quand ses lignes sont là.
+   */
   showPanelNeighbour(step: 1 | -1): void {
-    const target = this.panelNeighbour(step);
+    if (!this.canShowPanelNeighbour(step)) {
+      return;
+    }
+    const target = this.neighbourInPage(step);
     if (target !== null) {
       this.setPanelRow(target, true);
+      this.revealPanelRow();
+      return;
     }
+    const pageIndex = this.table.pageIndex();
+    this.pendingPage.set({edge: step === 1 ? 'first' : 'last', rows: this.table.paging.displayedRows()});
+    this.table.paging.onPage({pageIndex: pageIndex + step, previousPageIndex: pageIndex, pageSize: this.table.pageSize(), length: this.panelTotal()});
+  }
+
+  /** Amène dans la zone visible de la grille la ligne que montre le panneau. */
+  private revealPanelRow(): void {
+    afterNextRender(
+      () => {
+        const row = this.panelRow();
+        if (row === null) {
+          return;
+        }
+        if (this.table.viewport.virtualActive()) {
+          const index = this.table.paging.displayedRows().indexOf(row);
+          if (index !== -1) {
+            this.table.viewport.scrollToIndex(index);
+          }
+          return;
+        }
+        const element = this.table.tableElement()?.nativeElement.querySelector('tr.data-row.row-expanded');
+        element?.scrollIntoView?.({block: 'nearest'});
+      },
+      {injector: this.table.injector},
+    );
+  }
+
+  /** Bascule le panneau entre sa largeur et toute la place de la grille. */
+  togglePanelMaximized(): void {
+    this.table.detailPanelMaximized.update((maximized) => !maximized);
+  }
+
+  /** Redimensionnement à la souris ou au doigt : le bord du panneau suit le pointeur jusqu'au relâchement. */
+  onPanelResizeStart(event: PointerEvent): void {
+    const handle = event.currentTarget as HTMLElement;
+    const panel = handle.parentElement;
+    if (!panel || event.button > 0) {
+      return;
+    }
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = panel.getBoundingClientRect().width;
+    // Le panneau est du côté de la fin : il s'élargit quand le pointeur va vers le début (à gauche, sauf de droite à gauche).
+    const direction = getComputedStyle(panel).direction === 'rtl' ? 1 : -1;
+    const move = (moved: PointerEvent): void => this.setPanelWidth(panel, startWidth + (moved.clientX - startX) * direction);
+    const stop = (): void => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', stop);
+      handle.removeEventListener('pointercancel', stop);
+    };
+    handle.setPointerCapture?.(event.pointerId);
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', stop);
+    handle.addEventListener('pointercancel', stop);
+  }
+
+  /** Redimensionnement au clavier : les flèches élargissent ou rétrécissent, Début et Fin vont aux bornes. */
+  onPanelResizeKeydown(event: KeyboardEvent): void {
+    const panel = (event.currentTarget as HTMLElement).parentElement;
+    if (!panel) {
+      return;
+    }
+    const width = panel.getBoundingClientRect().width;
+    const towardsStart = getComputedStyle(panel).direction === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
+    const towardsEnd = towardsStart === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft';
+    const next =
+      event.key === towardsStart ? width + PANEL_KEY_STEP
+      : event.key === towardsEnd ? width - PANEL_KEY_STEP
+      : event.key === 'Home' ? PANEL_MIN_WIDTH
+      : event.key === 'End' ? Number.MAX_SAFE_INTEGER
+      : null;
+    if (next === null) {
+      return;
+    }
+    event.preventDefault();
+    this.setPanelWidth(panel, next);
+  }
+
+  /** Borne et retient la largeur du panneau : au moins `PANEL_MIN_WIDTH`, et il reste `GRID_MIN_WIDTH` à la grille. */
+  private setPanelWidth(panel: HTMLElement, width: number): void {
+    // Le parent direct est l'hôte du sous-composant, sans boîte (`display: contents`) : la place se lit sur la zone de la table.
+    const available = panel.closest('.table-viewport')?.clientWidth ?? 0;
+    const max = Math.max(PANEL_MIN_WIDTH, available - GRID_MIN_WIDTH);
+    this.table.detailPanelWidth.set(Math.round(Math.min(max, Math.max(PANEL_MIN_WIDTH, width))));
+  }
+
+  /** Suit la navigation du panneau : ouverture après un changement de page, et `(detailPanelChange)`. */
+  followPanelNavigation(): void {
+    effect(() => {
+      const pending = this.pendingPage();
+      const rows = this.table.paging.displayedRows();
+      const candidates = this.panelCandidates();
+      if (pending === null || rows === pending.rows) {
+        return;
+      }
+      untracked(() => {
+        this.pendingPage.set(null);
+        const target = pending.edge === 'first' ? candidates[0] : candidates.at(-1);
+        if (target !== undefined) {
+          this.setPanelRow(target, true);
+          this.revealPanelRow();
+        }
+      });
+    });
+
+    // Largeur retenue dans le stockage local, quand `[detailPanelStorageKey]` donne une clé : relue une fois par clé,
+    // puis réécrite à chaque changement. Sans clé, rien n'est lu ni écrit.
+    let restoredKey: string | null = null;
+    effect(() => {
+      const key = this.table.detailPanelStorageKey();
+      const width = this.table.detailPanelWidth();
+      if (!key || typeof localStorage === 'undefined') {
+        return;
+      }
+      try {
+        if (restoredKey !== key) {
+          restoredKey = key;
+          const stored = Number(localStorage.getItem(key));
+          if (Number.isFinite(stored) && stored >= PANEL_MIN_WIDTH) {
+            untracked(() => this.table.detailPanelWidth.set(stored));
+          }
+          return;
+        }
+        if (width === null) {
+          localStorage.removeItem(key);
+        } else {
+          localStorage.setItem(key, `${width}`);
+        }
+      } catch {
+        // Stockage refusé (navigation privée, quota) : la largeur reste celle de la session.
+      }
+    });
+
+    let shown: T | null = null;
+    effect(() => {
+      const row = this.panelRow();
+      const index = this.panelIndex();
+      if (row === shown) {
+        return;
+      }
+      shown = row;
+      untracked(() => this.table.detailPanelChange.emit({row, index, total: this.panelTotal()}));
+    });
   }
 
   /** Ferme le panneau : replie le détail de la ligne qu'il montre. */

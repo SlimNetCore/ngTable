@@ -2,7 +2,7 @@ import {Component, provideZonelessChangeDetection, signal, viewChild} from '@ang
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {beforeEach, describe, expect, it} from 'vitest';
 import {NgTableComponent} from './ng-table.component';
-import type {NgTableColumn, NgTableDetailToggleEvent} from './ng-table.models';
+import type {NgTableColumn, NgTableDetailPanelEvent, NgTableDetailToggleEvent, NgTableRemoteQuery} from './ng-table.models';
 
 interface Row {
   id: string;
@@ -13,6 +13,8 @@ const ROWS: Row[] = [
   {id: '1', nom: 'Alice'},
   {id: '2', nom: 'Bob'},
   {id: '3', nom: 'Chloé'},
+  {id: '4', nom: 'David'},
+  {id: '5', nom: 'Emma'},
 ];
 
 @Component({
@@ -20,12 +22,23 @@ const ROWS: Row[] = [
   template: `
     <ng-table
       [columns]="columns"
-      [rows]="rows"
+      [rows]="rows()"
       [detailRowTemplate]="detail"
       [detailRowMode]="mode()"
       [detailRowCanExpand]="canExpand"
       [expandedRowKeys]="controlledKeys()"
-      (detailToggle)="events.push($event)"
+      [paginator]="paginator()"
+      [(pageSize)]="pageSize"
+      [(pageIndex)]="pageIndex"
+      [dataMode]="dataMode()"
+      [totalCount]="totalCount()"
+      [detailPanelLoading]="loading()"
+      [(detailPanelWidth)]="width"
+      [detailPanelStorageKey]="storageKey()"
+      [(detailPanelMaximized)]="maximized"
+      (detailToggle)="toggles.push($event)"
+      (detailPanelChange)="changes.push($event)"
+      (remoteQueryChange)="queries.push($event)"
     />
     <ng-template #detail let-row><p class="detail-content">Détail de {{ row.nom }}</p></ng-template>
   `,
@@ -33,90 +46,236 @@ const ROWS: Row[] = [
 class Host {
   readonly table = viewChild.required(NgTableComponent);
   readonly columns: NgTableColumn<Row>[] = [{id: 'nom', header: 'Nom', valueAccessor: (row) => row.nom}];
-  readonly rows = ROWS;
+  readonly rows = signal<Row[]>(ROWS.slice(0, 3));
   readonly mode = signal<'row' | 'panel'>('panel');
   readonly controlledKeys = signal<readonly unknown[] | null>(null);
-  readonly events: NgTableDetailToggleEvent<Row>[] = [];
+  readonly paginator = signal(false);
+  readonly pageSize = signal(2);
+  readonly pageIndex = signal(0);
+  readonly dataMode = signal<'local' | 'remote'>('local');
+  readonly totalCount = signal<number | null>(null);
+  readonly loading = signal(false);
+  readonly width = signal<number | null>(null);
+  readonly storageKey = signal<string | null>(null);
+  readonly maximized = signal(false);
+  readonly toggles: NgTableDetailToggleEvent<Row>[] = [];
+  readonly changes: NgTableDetailPanelEvent<Row>[] = [];
+  readonly queries: NgTableRemoteQuery[] = [];
   canExpand = (row: Row): boolean => row.id !== '2';
 }
 
 describe('NgTableComponent : détail en panneau latéral', () => {
   let fixture: ComponentFixture<Host>;
+  let host: Host;
   const el = () => fixture.nativeElement as HTMLElement;
   const panel = () => el().querySelector<HTMLElement>('.ngt-detail-panel');
-  const button = (index: number) => panel()!.querySelectorAll<HTMLButtonElement>('.ngt-detail-panel__button')[index];
+  const button = (name: 'previous' | 'next' | 'maximize' | 'close') => panel()!.querySelector<HTMLButtonElement>(`.ngt-detail-panel__button--${name}`)!;
+  const content = () => panel()!.querySelector('.detail-content')!.textContent;
+  const position = () => panel()!.querySelector('.ngt-detail-panel__position')!.textContent;
   const stable = () => fixture.whenStable();
 
   beforeEach(async () => {
+    localStorage.clear();
     TestBed.configureTestingModule({providers: [provideZonelessChangeDetection()]});
     fixture = TestBed.createComponent(Host);
+    host = fixture.componentInstance;
     await stable();
   });
 
   it('aucun panneau tant qu’aucune ligne n’est ouverte, et aucune ligne détail dans le tableau', () => {
     expect(panel()).toBeNull();
     expect(el().querySelector('tr.detail-row-container')).toBeNull();
+    expect(host.changes).toEqual([]);
   });
 
-  it('ouvrir une ligne montre son détail dans le panneau, une seule à la fois', async () => {
-    const table = fixture.componentInstance.table();
+  it('ouvrir une ligne montre son détail dans le panneau, une seule à la fois, et la repère dans la grille', async () => {
+    const table = host.table();
     table.toggleDetail(ROWS[0]);
     await stable();
-    expect(panel()!.querySelector('.detail-content')!.textContent).toBe('Détail de Alice');
+    expect(content()).toBe('Détail de Alice');
     expect(el().querySelector('tr.detail-row-container')).toBeNull();
+    expect(el().querySelector('tr.data-row.row-expanded')!.textContent).toContain('Alice');
 
     table.toggleDetail(ROWS[2]);
     await stable();
-    expect(panel()!.querySelector('.detail-content')!.textContent).toBe('Détail de Chloé');
+    expect(content()).toBe('Détail de Chloé');
     expect(table.isRowExpanded(ROWS[0])).toBe(false);
     expect(table.expandedDetailCount()).toBe(1);
+    expect(el().querySelector('tr.data-row.row-expanded')!.textContent).toContain('Chloé');
   });
 
-  it('suivant et précédent parcourent les lignes dépliables, sans refermer le panneau', async () => {
-    fixture.componentInstance.table().toggleDetail(ROWS[0]);
+  it('suivant et précédent parcourent les lignes dépliables ; le compteur donne la position', async () => {
+    host.table().toggleDetail(ROWS[0]);
     await stable();
-    expect(button(0).disabled).toBe(true); // pas de ligne avant la première
-    button(1).click(); // « Bob » ne peut pas se déplier : on passe à « Chloé »
+    expect(position()).toBe('Ligne 1 / 3');
+    expect(button('previous').disabled).toBe(true);
+    button('next').click(); // « Bob » ne peut pas se déplier : on passe à « Chloé »
     await stable();
-    expect(panel()!.querySelector('.detail-content')!.textContent).toBe('Détail de Chloé');
-    expect(button(1).disabled).toBe(true);
-    button(0).click();
+    expect(content()).toBe('Détail de Chloé');
+    expect(position()).toBe('Ligne 3 / 3');
+    expect(button('next').disabled).toBe(true);
+    button('previous').click();
     await stable();
-    expect(panel()!.querySelector('.detail-content')!.textContent).toBe('Détail de Alice');
+    expect(content()).toBe('Détail de Alice');
   });
 
-  it('le bouton de fermeture et Échap ferment le panneau', async () => {
-    const table = fixture.componentInstance.table();
-    table.toggleDetail(ROWS[0]);
+  it('(detailPanelChange) suit la ligne montrée, jusqu’à la fermeture', async () => {
+    host.table().toggleDetail(ROWS[0]);
     await stable();
-    button(2).click();
+    button('next').click();
     await stable();
+    button('close').click();
+    await stable();
+    expect(host.changes).toEqual([
+      {row: ROWS[0], index: 0, total: 3},
+      {row: ROWS[2], index: 2, total: 3},
+      {row: null, index: -1, total: 3},
+    ]);
     expect(panel()).toBeNull();
+  });
 
-    table.toggleDetail(ROWS[0]);
+  it('Échap ferme le panneau', async () => {
+    host.table().toggleDetail(ROWS[0]);
     await stable();
     panel()!.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
     await stable();
     expect(panel()).toBeNull();
   });
 
+  it('mode local paginé : au bout de la page, suivant passe à la page suivante et ouvre sa première ligne', async () => {
+    host.rows.set(ROWS);
+    host.paginator.set(true);
+    host.canExpand = () => true;
+    await stable();
+    host.table().toggleDetail(ROWS[1]); // dernière ligne de la page 1 (2 lignes par page)
+    await stable();
+    expect(position()).toBe('Ligne 2 / 5');
+
+    button('next').click();
+    await stable();
+    expect(host.pageIndex()).toBe(1);
+    expect(content()).toBe('Détail de Chloé');
+    expect(position()).toBe('Ligne 3 / 5');
+
+    button('previous').click();
+    await stable();
+    expect(host.pageIndex()).toBe(0);
+    expect(content()).toBe('Détail de Bob');
+  });
+
+  it('mode distant : suivant demande la page au serveur, puis ouvre la première ligne quand elle arrive', async () => {
+    host.canExpand = () => true;
+    host.dataMode.set('remote');
+    host.paginator.set(true);
+    host.totalCount.set(5);
+    host.rows.set(ROWS.slice(0, 2));
+    await stable();
+    host.table().toggleDetail(ROWS[1]);
+    await stable();
+    expect(position()).toBe('Ligne 2 / 5');
+
+    button('next').click();
+    await stable();
+    expect(host.queries.at(-1)!.page.index).toBe(1);
+    // Le serveur n'a pas répondu : le panneau garde la ligne et dit qu'il attend.
+    expect(content()).toBe('Détail de Bob');
+    expect(panel()!.getAttribute('aria-busy')).toBe('true');
+    expect(button('next').disabled).toBe(true);
+
+    host.rows.set(ROWS.slice(2, 4));
+    await stable();
+    expect(content()).toBe('Détail de Chloé');
+    expect(position()).toBe('Ligne 3 / 5');
+    expect(panel()!.hasAttribute('aria-busy')).toBe(false);
+    expect(host.changes.at(-1)).toEqual({row: ROWS[2], index: 2, total: 5});
+  });
+
+  it('[detailPanelLoading] : le panneau indique qu’il attend le détail', async () => {
+    host.table().toggleDetail(ROWS[0]);
+    host.loading.set(true);
+    await stable();
+    expect(panel()!.getAttribute('aria-busy')).toBe('true');
+    expect(panel()!.classList.contains('ngt-detail-panel--busy')).toBe(true);
+  });
+
+  it('agrandir : le panneau recouvre la grille, sans bord de redimensionnement ; le bouton revient en arrière', async () => {
+    host.table().toggleDetail(ROWS[0]);
+    await stable();
+    expect(panel()!.querySelector('.ngt-detail-panel__resize')).not.toBeNull();
+    button('maximize').click();
+    await stable();
+    expect(host.maximized()).toBe(true);
+    expect(panel()!.classList.contains('ngt-detail-panel--max')).toBe(true);
+    expect(panel()!.querySelector('.ngt-detail-panel__resize')).toBeNull();
+    expect(button('maximize').getAttribute('aria-pressed')).toBe('true');
+    button('maximize').click();
+    await stable();
+    expect(panel()!.classList.contains('ngt-detail-panel--max')).toBe(false);
+  });
+
+  it('redimensionner au clavier : les flèches changent la largeur, Début va au minimum', async () => {
+    host.table().toggleDetail(ROWS[0]);
+    await stable();
+    const handle = panel()!.querySelector<HTMLElement>('.ngt-detail-panel__resize')!;
+    expect(handle.getAttribute('role')).toBe('separator');
+    handle.dispatchEvent(new KeyboardEvent('keydown', {key: 'Home'}));
+    await stable();
+    expect(host.width()).toBe(240);
+    expect(panel()!.style.flexBasis).toBe('240px');
+    // jsdom ne mesure pas : la largeur lue vaut 0, et la borne basse s'applique.
+    handle.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'}));
+    await stable();
+    expect(host.width()).toBe(240);
+  });
+
+  it('sans [detailPanelStorageKey], la largeur n’est ni lue ni écrite dans le stockage local', async () => {
+    localStorage.setItem('ngt-test-panel', '420');
+    host.table().toggleDetail(ROWS[0]);
+    await stable();
+    expect(host.width()).toBeNull();
+    panel()!.querySelector<HTMLElement>('.ngt-detail-panel__resize')!.dispatchEvent(new KeyboardEvent('keydown', {key: 'Home'}));
+    await stable();
+    expect(host.width()).toBe(240);
+    expect(localStorage.getItem('ngt-test-panel')).toBe('420');
+    expect(localStorage.length).toBe(1);
+  });
+
+  it('avec [detailPanelStorageKey], la largeur retenue est relue, puis réécrite à chaque redimensionnement', async () => {
+    localStorage.setItem('ngt-test-panel', '420');
+    host.storageKey.set('ngt-test-panel');
+    host.table().toggleDetail(ROWS[0]);
+    await stable();
+    expect(host.width()).toBe(420);
+    expect(panel()!.style.flexBasis).toBe('420px');
+
+    panel()!.querySelector<HTMLElement>('.ngt-detail-panel__resize')!.dispatchEvent(new KeyboardEvent('keydown', {key: 'Home'}));
+    await stable();
+    expect(localStorage.getItem('ngt-test-panel')).toBe('240');
+  });
+
+  it('une valeur stockée illisible est ignorée', async () => {
+    localStorage.setItem('ngt-test-panel', 'abc');
+    host.storageKey.set('ngt-test-panel');
+    host.table().toggleDetail(ROWS[0]);
+    await stable();
+    expect(host.width()).toBeNull();
+  });
+
   it('mode contrôlé : le panneau suit [expandedRowKeys] et demande le changement par (detailToggle)', async () => {
-    const host = fixture.componentInstance;
     host.controlledKeys.set(['1']);
     await stable();
-    expect(panel()!.querySelector('.detail-content')!.textContent).toBe('Détail de Alice');
+    expect(content()).toBe('Détail de Alice');
 
-    button(1).click();
+    button('next').click();
     await stable();
-    expect(host.events.at(-1)).toEqual({row: ROWS[2], expanded: true, expandedKeys: ['3']});
-    expect(panel()!.querySelector('.detail-content')!.textContent).toBe('Détail de Alice'); // l’application décide
+    expect(host.toggles.at(-1)).toEqual({row: ROWS[2], expanded: true, expandedKeys: ['3']});
+    expect(content()).toBe('Détail de Alice'); // l’application décide
 
-    button(2).click();
-    expect(host.events.at(-1)).toEqual({row: ROWS[0], expanded: false, expandedKeys: []});
+    button('close').click();
+    expect(host.toggles.at(-1)).toEqual({row: ROWS[0], expanded: false, expandedKeys: []});
   });
 
   it('mode « row » : le détail reste sous la ligne, sans panneau', async () => {
-    const host = fixture.componentInstance;
     host.mode.set('row');
     await stable();
     host.table().toggleDetail(ROWS[0]);

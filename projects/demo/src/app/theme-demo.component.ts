@@ -102,6 +102,186 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
       }
     }
 
+    /* Détail d'une commande, montré sous la ligne ou dans le panneau : il n'emploie que les jetons du thème, pour que
+       chaque réglage du bac à sable s'y voie. */
+    .fiche {
+      display: grid;
+      gap: 14px;
+      color: var(--ngt-text, #14212b);
+      font-size: 0.875rem;
+    }
+
+    .fiche__tete {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .fiche__avatar {
+      display: inline-flex;
+      flex: 0 0 auto;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: var(--ngt-primary-soft, rgba(47, 111, 168, 0.14));
+      color: var(--ngt-primary, #2f6fa8);
+      font-weight: 700;
+    }
+
+    .fiche__titre {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .fiche__sous-titre {
+      margin: 2px 0 0;
+      color: var(--ngt-text-muted, #4f6573);
+    }
+
+    .fiche__statut {
+      margin-inline-start: auto;
+      padding: 3px 10px;
+      border: 1px solid var(--ngt-border-strong, rgba(20, 33, 43, 0.2));
+      border-radius: 999px;
+      background: var(--ngt-surface-soft, #f1f5f9);
+      font-size: 0.75rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .fiche__statut[data-statut='EXPEDIEE'] {
+      border-color: var(--ngt-success, #1f7a4d);
+      color: var(--ngt-success, #1f7a4d);
+    }
+
+    .fiche__statut[data-statut='ANNULEE'] {
+      border-color: var(--ngt-danger, #b3261e);
+      color: var(--ngt-danger, #b3261e);
+    }
+
+    .fiche__statut[data-statut='VALIDEE'] {
+      border-color: var(--ngt-primary, #2f6fa8);
+      color: var(--ngt-primary, #2f6fa8);
+    }
+
+    .fiche__chiffres {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 8px;
+      margin: 0;
+    }
+
+    .fiche__chiffre {
+      padding: 10px 12px;
+      border: 1px solid var(--ngt-border, rgba(20, 33, 43, 0.09));
+      border-radius: var(--ngt-radius-card, 10px);
+      background: var(--ngt-surface, #ffffff);
+    }
+
+    .fiche__chiffre dt {
+      color: var(--ngt-text-muted, #4f6573);
+      font-size: 0.75rem;
+    }
+
+    .fiche__chiffre dd {
+      margin: 2px 0 0;
+      font-size: 1.0625rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .fiche__section {
+      margin: 0 0 6px;
+      color: var(--ngt-text-muted, #4f6573);
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .fiche__texte {
+      margin: 0;
+      line-height: 1.5;
+    }
+
+    .fiche__barres {
+      display: flex;
+      align-items: flex-end;
+      gap: 6px;
+      height: 64px;
+      padding: 8px 10px;
+      border: 1px solid var(--ngt-border, rgba(20, 33, 43, 0.09));
+      border-radius: var(--ngt-radius-card, 10px);
+      background: var(--ngt-surface-alt, #f8fafc);
+    }
+
+    .fiche__barre {
+      flex: 1;
+      min-height: 3px;
+      border-radius: 3px 3px 0 0;
+      background: var(--ngt-primary, #2f6fa8);
+    }
+
+    .fiche__etapes {
+      display: grid;
+      gap: 8px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .fiche__etapes li {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .fiche__etapes li::before {
+      flex: 0 0 auto;
+      width: 8px;
+      height: 8px;
+      border: 2px solid var(--ngt-border-strong, rgba(20, 33, 43, 0.3));
+      border-radius: 50%;
+      content: '';
+    }
+
+    .fiche__etapes li[data-fait='true']::before {
+      border-color: var(--ngt-primary, #2f6fa8);
+      background: var(--ngt-primary, #2f6fa8);
+    }
+
+    .fiche__etapes time {
+      margin-inline-start: auto;
+      color: var(--ngt-text-muted, #4f6573);
+      font-size: 0.75rem;
+    }
+
+    .fiche__actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .fiche__actions button {
+      min-height: 32px;
+      padding: 4px 14px;
+      border: 1px solid var(--ngt-control-border, rgba(20, 33, 43, 0.3));
+      border-radius: var(--ngt-radius-button, 6px);
+      background: var(--ngt-surface, #ffffff);
+      color: var(--ngt-text, #14212b);
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .fiche__actions button.principal {
+      border-color: var(--ngt-primary, #2f6fa8);
+      background: var(--ngt-primary, #2f6fa8);
+      color: var(--ngt-on-primary, #ffffff);
+    }
+
     .bar {
       display: flex;
       flex-wrap: wrap;
@@ -367,7 +547,23 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
         <div class="demo-card">
           <h2>Aperçu ({{ mode() === 'dark' ? 'thème sombre' : 'thème clair' }})</h2>
           <div class="bar">
-            <button (click)="compact.set(!compact())" [attr.aria-pressed]="compact()" type="button">Densité compacte</button>
+            <label>
+              Densité
+              <select (change)="density.set($any($event.target).value)" [value]="density()" aria-label="Densité">
+                <option value="compact">Compacte</option>
+                <option selected value="default">Normale</option>
+                <option value="comfortable">Aérée</option>
+              </select>
+            </label>
+            <label>
+              Détail
+              <select (change)="detailMode.set($any($event.target).value)" [value]="detailMode()" aria-label="Affichage du détail">
+                <option selected value="panel">Panneau latéral</option>
+                <option value="row">Sous la ligne (grille)</option>
+                <option value="none">Aucun</option>
+              </select>
+            </label>
+            <button (click)="cards.set(!cards())" [attr.aria-pressed]="cards()" type="button">Cartes quand la grille est étroite</button>
             <button (click)="grouped.set(!grouped())" [attr.aria-pressed]="grouped()" type="button">Regrouper par statut</button>
           </div>
           <!-- Les jetons sont posés sur la table elle-même : ils priment sur ceux du thème sombre, déclarés sur le même élément. -->
@@ -375,7 +571,12 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
             <ng-table
               [ariaLabel]="'Aperçu du thème'"
               [columns]="columns"
-              [density]="compact() ? 'compact' : 'default'"
+              [density]="density()"
+              [detailRowAccordion]="true"
+              [detailRowMode]="detailMode() === 'row' ? 'row' : 'panel'"
+              [detailRowTemplate]="detailMode() === 'none' ? null : detailTpl"
+              [mobileLayout]="cards() ? 'cards' : 'table'"
+              detailPanelStorageKey="ng-table-demo-theme-detail-panel"
               [globalSearchEnabled]="true"
               [groupBy]="grouped() ? 'statut' : null"
               [paginator]="true"
@@ -387,6 +588,55 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
               [theme]="mode()"
             />
           </div>
+          <p class="hint">
+            Ouvrez une ligne par son chevron : le détail s'affiche dans le panneau, que vous pouvez élargir en tirant son bord
+            gauche ou agrandir. Avec « Cartes », la grille passe en cartes dès qu'il lui reste 600 px ou moins.
+          </p>
+          <!-- Détail riche : en-tête, chiffres, texte, tendance, étapes et actions, pour juger un thème sur autre chose
+               que des cellules. Le même gabarit sert sous la ligne et dans le panneau. -->
+          <ng-template #detailTpl let-commande>
+            <article class="fiche">
+              <header class="fiche__tete">
+                <span aria-hidden="true" class="fiche__avatar">{{ initiales(commande.client) }}</span>
+                <div>
+                  <h3 class="fiche__titre">{{ commande.reference }}</h3>
+                  <p class="fiche__sous-titre">{{ commande.client }}</p>
+                </div>
+                <span [attr.data-statut]="commande.statut" class="fiche__statut">{{ libelleStatut(commande) }}</span>
+              </header>
+              <dl class="fiche__chiffres">
+                <div class="fiche__chiffre"><dt>Montant HT</dt><dd>{{ euros(commande.montant) }}</dd></div>
+                <div class="fiche__chiffre"><dt>Montant TTC</dt><dd>{{ euros(commande.montant * 1.2) }}</dd></div>
+                <div class="fiche__chiffre"><dt>Commandée le</dt><dd>{{ jour(commande.dateCommande) }}</dd></div>
+                <div class="fiche__chiffre"><dt>Priorité</dt><dd>{{ commande.urgent ? 'Urgente' : 'Normale' }}</dd></div>
+              </dl>
+              <section>
+                <h4 class="fiche__section">Description</h4>
+                <p class="fiche__texte">{{ commande.description }}</p>
+              </section>
+              <section>
+                <h4 class="fiche__section">Activité des six derniers mois</h4>
+                <div [attr.aria-label]="'Activité : ' + (commande.tendance ?? []).join(', ')" class="fiche__barres" role="img">
+                  @for (hauteur of barres(commande); track $index) {
+                    <span [style.height.%]="hauteur" class="fiche__barre"></span>
+                  }
+                </div>
+              </section>
+              <section>
+                <h4 class="fiche__section">Suivi</h4>
+                <ol class="fiche__etapes">
+                  @for (etape of etapes(commande); track etape.libelle) {
+                    <li [attr.data-fait]="etape.fait">{{ etape.libelle }}<time>{{ etape.quand }}</time></li>
+                  }
+                </ol>
+              </section>
+              <footer class="fiche__actions">
+                <button class="principal" type="button">Ouvrir la commande</button>
+                <button type="button">Télécharger le bon</button>
+                <button type="button">Contacter le client</button>
+              </footer>
+            </article>
+          </ng-template>
         </div>
 
         <div class="demo-card">
@@ -462,7 +712,9 @@ export class ThemeDemoComponent {
   protected readonly mode = signal<Mode>('light');
   protected readonly query = signal('');
   protected readonly derive = signal(true);
-  protected readonly compact = signal(false);
+  protected readonly density = signal<'default' | 'compact' | 'comfortable'>('default');
+  protected readonly detailMode = signal<'panel' | 'row' | 'none'>('panel');
+  protected readonly cards = signal(true);
   protected readonly grouped = signal(false);
   protected readonly scope = signal<'root' | 'class'>('root');
   protected readonly status = signal('');
@@ -492,6 +744,44 @@ export class ThemeDemoComponent {
         // stockage indisponible (navigation privée, quota) : les réglages ne sont simplement pas gardés
       }
     });
+  }
+
+  private readonly monnaie = new Intl.NumberFormat('fr-FR', {style: 'currency', currency: 'EUR'});
+  private readonly dateLongue = new Intl.DateTimeFormat('fr-FR', {day: 'numeric', month: 'long', year: 'numeric'});
+
+  protected initiales(nom: string): string {
+    return nom.split(/\s+/).filter((mot) => /^\p{L}/u.test(mot)).slice(0, 2).map((mot) => mot[0].toUpperCase()).join('');
+  }
+
+  protected libelleStatut(commande: Commande): string {
+    return STATUT_LABELS[commande.statut];
+  }
+
+  protected euros(montant: number): string {
+    return this.monnaie.format(montant);
+  }
+
+  protected jour(date: string): string {
+    return this.dateLongue.format(new Date(date));
+  }
+
+  /** Hauteurs des barres du mini-graphique, en pourcentage de la plus haute. */
+  protected barres(commande: Commande): number[] {
+    const valeurs = commande.tendance ?? [];
+    const max = Math.max(1, ...valeurs);
+    return valeurs.map((valeur) => Math.round((valeur / max) * 100));
+  }
+
+  /** Étapes du suivi, déduites du statut de la commande. */
+  protected etapes(commande: Commande): {libelle: string; quand: string; fait: boolean}[] {
+    const rang = {BROUILLON: 0, VALIDEE: 1, EXPEDIEE: 2, ANNULEE: 1}[commande.statut];
+    const debut = new Date(commande.dateCommande).getTime();
+    const dans = (jours: number): string => this.jour(new Date(debut + jours * 86_400_000).toISOString());
+    return [
+      {libelle: 'Commande saisie', quand: dans(0), fait: true},
+      {libelle: commande.statut === 'ANNULEE' ? 'Commande annulée' : 'Commande validée', quand: dans(1), fait: rang >= 1},
+      {libelle: 'Expédition', quand: dans(4), fait: rang >= 2},
+    ];
   }
 
   private defaultOf(token: NgTableToken): string {

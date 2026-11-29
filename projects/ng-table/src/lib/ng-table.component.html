@@ -39,6 +39,7 @@
            [class.ngt-density-compact]="density() === 'compact'"
            [class.ngt-density-comfortable]="density() === 'comfortable'"
            [class.ngt-cards]="columnLayout.cardsActive()"
+           [class.ngt-detail-in-panel]="detail.panelMode()"
            [class.ngt-range-enabled]="rangeSelection()"
            (mousedown)="range.onRangeMouseDown($event)"
            (paste)="range.onRangePaste($event)"

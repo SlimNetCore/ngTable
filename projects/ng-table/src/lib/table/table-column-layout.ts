@@ -355,8 +355,8 @@ export class TableColumnLayout<T> {
   private readonly hostWidth = signal(0);
 
   /**
-   * La table est à l'étroit : fenêtre de 760 px ou moins, ou table elle-même de 600 px ou moins (dans une colonne,
-   * un panneau, un tiroir). C'est la largeur de la table qui compte, pas seulement celle de la fenêtre.
+   * La table est à l'étroit : fenêtre de 760 px ou moins, ou grille de 600 px ou moins (dans une colonne, un tiroir,
+   * ou à côté de son panneau de détail élargi). C'est la largeur de la grille qui compte, pas celle de la fenêtre.
    */
   private readonly narrowHost = computed(() => this.isMobileView() || (this.hostWidth() > 0 && this.hostWidth() <= 600));
 
@@ -525,7 +525,7 @@ export class TableColumnLayout<T> {
 
   /** Mesure la largeur de la table, pour libérer les colonnes épinglées quand elle est à l'étroit. */
   observeHostWidth(): void {
-    // Largeur de la table elle-même, pour libérer les colonnes épinglées quand elle est à l'étroit.
+    // Largeur de la grille elle-même, pour libérer les colonnes épinglées et passer en cartes quand elle est à l'étroit.
     afterNextRender(() => {
       if (typeof ResizeObserver === 'undefined') {
         return;
@@ -537,8 +537,11 @@ export class TableColumnLayout<T> {
           this.hostWidth.set(narrow ? 600 : 601);
         }
       };
-      // La section, pas l'élément hôte : celui-ci peut être « inline », dont la largeur observée vaut 0.
-      const panel = this.table.hostElement.nativeElement.querySelector<HTMLElement>('.list-panel') ?? this.table.hostElement.nativeElement;
+      // La zone de défilement de la grille, pas le composant entier : un panneau ancré à côté (détail, panneau latéral)
+      // lui prend de la place, et c'est ce qui reste aux colonnes qui compte. Pas l'élément hôte non plus : il peut
+      // être « inline », et sa largeur observée vaut alors 0.
+      const host = this.table.hostElement.nativeElement;
+      const panel = host.querySelector<HTMLElement>('.table-wrap') ?? host.querySelector<HTMLElement>('.list-panel') ?? host;
       record(Math.round(panel.getBoundingClientRect().width)); // tout de suite, sans attendre le premier rappel
       const observer = new ResizeObserver((entries) => record(Math.round(entries[entries.length - 1]?.contentRect.width ?? 0)));
       observer.observe(panel);

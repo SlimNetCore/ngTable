@@ -1234,6 +1234,14 @@ Affichez le détail d'une commande (ses lignes) sous sa ligne. Dès qu'un `[deta
 - `[detailRowToggleButton]="false"` : retire le bouton natif, si vous préférez le vôtre (appelez `toggleDetail(row)` via un `viewChild` du composant) ou le seul clic sur la ligne.
 - `[detailRowAccordion]="true"` : une seule ligne dépliée à la fois.
 - `[detailRowMode]="'panel'"` : le détail s'affiche dans un panneau à droite de la table plutôt que sous la ligne ; le gabarit est le même. Le panneau parcourt les lignes avec ses boutons précédent et suivant.
+  Précédent et suivant amènent la ligne en vue dans la grille et passent d'une page à l'autre ; un compteur donne la position (« Ligne 3 / 120 »). Le bord du panneau se tire pour le redimensionner, et un bouton l'agrandit par-dessus la grille.
+  En mode distant, `(detailPanelChange)` émet `{row, index, total}` à chaque changement de ligne : demandez alors le détail au serveur, et posez `[detailPanelLoading]` le temps de la réponse.
+
+  ```html
+  <ng-table [rows]="rows()" [columns]="columns" dataMode="remote" [paginator]="true" [totalCount]="total()"
+            [detailRowTemplate]="detail" detailRowMode="panel" [detailPanelLoading]="detailLoading()"
+            (remoteQueryChange)="loadPage($event)" (detailPanelChange)="loadDetail($event.row)" />
+  ```
 - `[detailRowToggleOnRowClick]="false"` : désactive le clic sur la ligne ; le bouton natif reste le moyen de déplier.
 - `[detailRowCanExpand]="(row) => row.lignes.length > 0"` : empêche de déplier une commande sans lignes ; ces lignes n'ont pas de bouton.
 - **Mode contrôlé** (`detailRowWhen` ou `expandedRowKeys`, ci-dessous) : le bouton n'écrit aucun état. Il émet `(detailToggle)` avec l'état demandé et, pour `expandedRowKeys`, la liste de clés à appliquer (`event.expandedKeys`).
@@ -2908,6 +2916,10 @@ interface NgTableFilterConfig {
 | `detailRowToggleOnRowClick` | `boolean`                                                        | `true`    | Mode non contrôlé : clic sur la ligne = toggle détail.                                                               |
 | `detailRowAccordion`        | `boolean`                                                        | `false`   | Mode non contrôlé : une seule ligne dépliée à la fois.                                                               |
 | `detailRowMode`             | `'row' \| 'panel'`                                              | `'row'`   | Où le détail s'affiche : sous la ligne, ou dans un panneau à droite de la table (une seule ligne ouverte, boutons précédent / suivant, Échap pour fermer). Largeur : `--ngt-detail-panel-width`. |
+| `detailPanelWidth`          | `number \| null` (bidirectionnel)                                | `null`    | Largeur du panneau de détail en pixels. L'utilisateur la change en tirant le bord du panneau ou au clavier. `null` : 340 px (`--ngt-detail-panel-width`). |
+| `detailPanelStorageKey`     | `string \| null`                                                 | `null`    | Clé du stockage local où retenir la largeur du panneau de détail : relue au chargement, réécrite à chaque redimensionnement. Sans clé, rien n'est stocké. |
+| `detailPanelMaximized`      | `boolean` (bidirectionnel)                                       | `false`   | Panneau de détail agrandi : il recouvre la grille. |
+| `detailPanelLoading`        | `boolean`                                                        | `false`   | Le détail de la ligne montrée est en cours de chargement (mode distant) : le panneau l'indique. |
 | `detailRowCanExpand`        | `(row) => boolean`                                               | `null`    | Garde optionnelle.                                                                                                   |
 | `showResetFilters`          | `boolean`                                                        | `true`    | Affiche le bouton "réinitialiser les filtres".                                                                       |
 | `referenceColumnSelectable` | `boolean`                                                        | `false`   | Punaise « colonne de référence » dans le menu « Colonnes » (voir Étape 10bis).                                       |
@@ -2985,7 +2997,7 @@ interface NgTableFilterConfig {
 | `striped`                    | `boolean`                                                        | `false`     | Lignes alternées (variable `--ngt-row-alt-bg`), stables au défilement virtuel.                                      |
 | `autoSizeColumns`            | `boolean`                                                        | `false`     | Au premier affichage des lignes, ajuste la largeur de chaque colonne à son contenu. Méthode : `autoSizeAllColumns()`. Coûte une mesure de toutes les cellules rendues au premier affichage. |
 | `pinColumnsOnMobile`         | `boolean`                                                        | `false`     | Garde les colonnes épinglées quand la table est à l'étroit (600 px ou moins, ou fenêtre de 760 px ou moins). Par défaut elles sont libérées. |
-| `mobileLayout`               | `'table' \| 'cards'`                                             | `'table'`   | Présentation quand la table est à l'étroit : `'cards'` montre chaque ligne comme une carte (première colonne en titre, les autres en « libellé : valeur »). L'en-tête n'est alors pas affiché ; tri et filtres passent par la barre d'outils et le panneau latéral. |
+| `mobileLayout`               | `'table' \| 'cards'`                                             | `'table'`   | Présentation quand la grille est à l'étroit (600 px ou moins pour elle, panneau de détail déduit, ou fenêtre de 760 px ou moins) : `'cards'` montre chaque ligne comme une carte (première colonne en titre, les autres en « libellé : valeur »). L'en-tête n'est alors pas affiché ; tri et filtres passent par la barre d'outils et le panneau latéral. |
 | `maxHeight`                  | `string \| null`                                                 | `null`    | Hauteur maximale de la zone de la table (ex. `'480px'`, `'60vh'`) ; au-delà, défilement vertical.                    |
 | `stickyHeader`               | `boolean`                                                        | `false`   | Garde l'en-tête visible pendant le défilement (à combiner avec `maxHeight`).                                         |
 
