@@ -4,6 +4,8 @@ Toutes les évolutions notables de `@sbourahla/ng-table`. Format inspiré de [Ke
 
 ## [Non publié]
 
+## [6.1.0] — 2026-11-29
+
 - **Détail de ligne en panneau latéral** : `[detailRowMode]="'panel'"` montre le gabarit `[detailRowTemplate]` dans un panneau à droite de la table au lieu de le déplier sous la ligne. Une seule ligne est ouverte à la fois, repérée dans la grille.
   - **Parcours** : précédent et suivant changent de ligne sans refermer, amènent la ligne en vue dans la grille, et passent d'une page à l'autre au bout de la page. Un compteur donne la position (« Ligne 3 / 120 », libellé `detailPanelPosition`).
   - **Clavier** : panneau ouvert, Flèche haut et Flèche bas dans la grille changent de ligne et le panneau montre aussitôt son détail ; la position est annoncée par les lecteurs d'écran, dite « Ligne 3 sur 120 » (libellé `detailPanelPositionSpoken`) plutôt que lue avec sa barre oblique. Le bord de redimensionnement annonce sa largeur minimale et sa largeur courante. Au bout de la page, la flèche passe à la page voisine : le focus arrive sur sa première ou sa dernière ligne, dans la même colonne, et le changement de page est annoncé (« Page 2 sur 5 », libellé `announcePageChanged`, dans les cinq langues). Le panneau ne s'ouvre pas tout seul. `[detailPanelFollowFocus]="false"` coupe ce suivi (utile si chaque détail coûte une requête).
