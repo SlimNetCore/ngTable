@@ -150,3 +150,40 @@ test('défilement continu : en-têtes de groupe placés d’après les résumés
   await expect(groups(page).first()).toContainText('Statut');
   await expect(page.locator('.ngt-pager__range')).toBeVisible();
 });
+
+test('défilement continu : la hauteur à faire défiler suit les groupes repliés et les lignes détail dépliées', async ({page}) => {
+  await open(page);
+  await page.getByRole('radio', {name: /Défilement continu/}).click();
+  await page.locator('ng-table tr.data-row').first().waitFor();
+  const wrap = page.locator('ng-table .table-wrap').first();
+  const scrollHeight = () => wrap.evaluate((element) => element.scrollHeight);
+  const rowHeight = await page.locator('ng-table tr.data-row').first().evaluate((row) => row.getBoundingClientRect().height);
+
+  // Une ligne détail dépliée (la fiche de commande) allonge la liste de sa hauteur ; repliée, elle la rend.
+  const flat = await scrollHeight();
+  await page.locator('ng-table button.ngt-detail-toggle').nth(1).click();
+  const detail = page.locator('ng-table tr.detail-row-container:not(.detail-row-collapsed)').first();
+  await expect(detail.locator('app-commande-fiche')).toBeVisible();
+  const detailHeight = await detail.evaluate((row) => row.getBoundingClientRect().height);
+  expect(detailHeight).toBeGreaterThan(100);
+  await expect.poll(scrollHeight).toBeGreaterThan(flat + detailHeight - 4);
+  expect(await scrollHeight()).toBeLessThan(flat + detailHeight + 4);
+  // La dernière ligne reste atteignable, entière, avec ce détail déplié plus haut.
+  await wrap.evaluate((element) => (element.scrollTop = element.scrollHeight));
+  await expect(page.locator('ng-table tr.loading-row')).toHaveCount(0);
+  const [lastBox, wrapBox] = [await page.locator('ng-table tr.data-row').last().boundingBox(), await wrap.boundingBox()];
+  expect(lastBox!.y + lastBox!.height).toBeLessThanOrEqual(wrapBox!.y + wrapBox!.height + 2);
+  await wrap.evaluate((element) => (element.scrollTop = 0));
+  await page.locator('ng-table button.ngt-detail-toggle').nth(1).click();
+  await expect.poll(scrollHeight).toBe(flat);
+
+  // Regroupement : la liste gagne un en-tête par groupe ; replier un sous-groupe retire ses lignes de la hauteur.
+  await page.getByRole('switch', {name: /Regroupement/}).click();
+  await expect(groups(page).nth(1)).toHaveAttribute('aria-level', '2');
+  const grouped = await scrollHeight();
+  expect(grouped).toBeGreaterThan(flat);
+  const childCount = await countOf(groups(page).nth(1));
+  await groups(page).nth(1).click();
+  await expect(groups(page).nth(1)).toHaveAttribute('aria-expanded', 'false');
+  await expect.poll(scrollHeight).toBe(grouped - childCount * rowHeight);
+});

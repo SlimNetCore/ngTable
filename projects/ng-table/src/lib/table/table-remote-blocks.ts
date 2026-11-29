@@ -35,6 +35,12 @@ export class TableRemoteBlocks<T> {
   /** Incrémenté quand un bloc arrive ou que le cache est purgé. */
   readonly blockVersion = signal(0);
 
+  /**
+   * Incrémenté quand les positions ne désignent plus les mêmes lignes (tri, filtre, groupe replié, rafraîchissement) :
+   * les hauteurs mesurées, rattachées à des positions, ne valent plus.
+   */
+  readonly listEpoch = signal(0);
+
   private blocksInFlight = 0;
 
   /** Demandes de blocs en cours, pour les annuler (`AbortSignal`) quand elles ne servent plus. */
@@ -153,6 +159,7 @@ export class TableRemoteBlocks<T> {
 
   resetBlocks(keepPosition: boolean): void {
     this.abortBlockRequests();
+    this.listEpoch.update((epoch) => epoch + 1);
     this.blockCache.purge(keepPosition);
     this.blocksInFlight = 0;
     if (!keepPosition) {
@@ -308,6 +315,7 @@ export class TableRemoteBlocks<T> {
         this.abortBlockRequests();
         this.groupSummaries.set(null);
         this.summariesAskedFor = -1;
+        this.listEpoch.update((epoch) => epoch + 1);
         this.blockCache = new BlockCache<T>(size, maxBlocks);
         this.blocksInFlight = 0;
         this.blockVersion.update((version) => version + 1);

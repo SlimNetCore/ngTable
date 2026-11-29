@@ -17,6 +17,7 @@ import {
   NgTableRemoteQuery,
   NgTableViewsStore,
 } from '@sbourahla/ng-table';
+import {CommandeFicheComponent} from './commande-fiche.component';
 import {CLIENTS, Commande, CommandeStatut, STATUT_LABELS, STATUT_OPTIONS} from './demo-data';
 import {CommandePatch, CommandesBackend, FakeCommandesApi} from './fake-commandes-api';
 import {SpringCommandesApi, UNREACHABLE} from './spring-commandes-api';
@@ -38,7 +39,7 @@ type CellTemplate = NgTableColumn<Commande>['cellTemplate'];
  */
 @Component({
   selector: 'app-expert-demo',
-  imports: [NgTableComponent, JsonPipe, MatButtonModule, MatButtonToggleModule, MatIconModule, MatSlideToggleModule],
+  imports: [CommandeFicheComponent, NgTableComponent, JsonPipe, MatButtonModule, MatButtonToggleModule, MatIconModule, MatSlideToggleModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
@@ -265,8 +266,9 @@ type CellTemplate = NgTableColumn<Commande>['cellTemplate'];
       <span [class]="'statut statut--' + row.statut">{{ statutLabel(row.statut) }}</span>
     </ng-template>
 
+    <!-- La même fiche que dans les pages Avancé, Thème et Nouveautés. -->
     <ng-template #detailTpl let-row>
-      <div style="padding: 8px 16px; color: var(--demo-muted)">{{ row.description }}</div>
+      <app-commande-fiche [commande]="row" [encadree]="true"/>
     </ng-template>
   `,
 })

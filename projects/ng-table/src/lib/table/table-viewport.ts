@@ -1,6 +1,6 @@
 import {afterRenderEffect, computed, effect, signal, Signal, untracked} from '@angular/core';
 import {computeVariableLayout, HeightIndex, mostCommonHeight, variableScrollTop} from '../row-heights';
-import {computeVirtualLayout, scrollTopForIndex, VirtualLayout, VirtualRange} from '../virtual-window';
+import {computeVirtualLayout, MAX_SCROLL_HEIGHT, scrollTopForIndex, VirtualLayout, VirtualRange} from '../virtual-window';
 import type {NgTableComponent} from '../ng-table.component';
 import type {TableColumnLayout} from './table-column-layout';
 import type {TableData} from './table-data';
@@ -20,7 +20,7 @@ export type TableViewportHost<T> = Pick<
   readonly filtering: Pick<TableFiltering<T>, 'requestFilterPositionUpdate'>;
   readonly grouping: Pick<TableGrouping<T>, 'stickyGroupExtras'>;
   readonly paging: Pick<TablePaging<T>, 'pageItems'>;
-  readonly remote: Pick<TableRemoteBlocks<T>, 'blockCache' | 'blockMode' | 'blockVersion' | 'displayCount'>;
+  readonly remote: Pick<TableRemoteBlocks<T>, 'blockCache' | 'blockMode' | 'blockVersion' | 'displayCount' | 'listEpoch'>;
   readonly render: Pick<TableRender<T>, 'tableRows' | 'totals'>;
 };
 
@@ -69,11 +69,22 @@ export class TableViewport<T> {
   /**
    * Hauteurs mesurées des lignes rendues (détail déplié, texte sur plusieurs lignes, en-tête de groupe) : les lignes
    * pas encore vues gardent la hauteur estimée. Repart de zéro quand la liste affichée change (tri, filtre, données) :
-   * les mesures sont rattachées à des positions, qui ne désignent alors plus les mêmes lignes. Pas en modèle par blocs.
+   * les mesures sont rattachées à des positions, qui ne désignent alors plus les mêmes lignes.
+   *
+   * Modèle par blocs : même principe (une ligne détail dépliée allonge la liste), tant que la liste tient sous la
+   * hauteur maximale de défilement. Au-delà, la barre est comprimée et toutes les lignes comptent pour la même hauteur.
    */
-  readonly rowHeights = computed(() =>
-    this.virtualActive() && !this.table.remote.blockMode() ? new HeightIndex(this.table.paging.pageItems().length, this.rowHeight()) : null,
-  );
+  readonly rowHeights = computed(() => {
+    if (!this.virtualActive()) {
+      return null;
+    }
+    if (!this.table.remote.blockMode()) {
+      return new HeightIndex(this.table.paging.pageItems().length, this.rowHeight());
+    }
+    this.table.remote.listEpoch();
+    const count = this.virtualCount();
+    return count * this.rowHeight() <= MAX_SCROLL_HEIGHT ? new HeightIndex(count, this.rowHeight()) : null;
+  });
 
   /** Incrémenté quand une mesure modifie `rowHeights` (l'objet, lui, ne change pas). */
   readonly rowHeightsVersion = signal(0);
@@ -302,7 +313,7 @@ export class TableViewport<T> {
     effect((onCleanup) => {
       const table = this.table.tableElement()?.nativeElement;
       const wrap = this.table.tableWrapElement()?.nativeElement;
-      if (!table || !wrap || !this.virtualActive() || this.table.remote.blockMode() || typeof ResizeObserver === 'undefined') {
+      if (!table || !wrap || !this.virtualActive() || typeof ResizeObserver === 'undefined') {
         return;
       }
       const observer = new ResizeObserver(() => {
