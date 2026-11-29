@@ -2,7 +2,7 @@ import {nvdaTest as test} from '@guidepup/playwright';
 import {expect} from '@playwright/test';
 import {mkdirSync, writeFileSync} from 'node:fs';
 
-// Ce que NVDA prononce réellement sur cinq parcours. Les phrases sont enregistrées dans `e2e-nvda/journal/` pour
+// Ce que NVDA prononce réellement, parcours par parcours. Les phrases sont enregistrées dans `e2e-nvda/journal/` pour
 // relecture ; les vérifications portent sur l'information essentielle, pas sur la formulation exacte de NVDA.
 
 const journal = (name: string, phrases: string[]) => {
@@ -160,4 +160,22 @@ test('panneau de détail : la position est annoncée ligne après ligne, et le c
   expect(afterOneRow, 'la position dans le panneau est annoncée').toMatch(/Ligne 2 sur 45/);
   expect(log.join(' | '), 'le changement de page est annoncé').toMatch(/Page 2 sur 5/);
   expect(log.join(' | '), 'la première ligne de la nouvelle page est lue').toContain('CMD-000011');
+});
+
+test('poignée de ligne inactive : la liste regroupée est donnée comme raison, à la lecture et à l’activation', async ({page, nvda}) => {
+  await open(page, 'avance?av.g=statut');
+  await nvda.navigateToWebContent();
+  const handle = page.locator('tr.data-row .ngt-row-handle').first();
+  await handle.focus();
+  await nvda.perform(nvda.keyboardCommands.reportCurrentFocus);
+  const onHandle = await nvda.lastSpokenPhrase();
+  const before = (await nvda.spokenPhraseLog()).length;
+  await nvda.press('Enter');
+  await page.waitForTimeout(1500);
+  const log = await nvda.spokenPhraseLog();
+  journal('poignee-inactive', log);
+  expect(onHandle, 'la poignée dit pourquoi elle est inactive').toMatch(/Déplacement indisponible : la liste est regroupée/);
+  expect(onHandle, 'elle est annoncée comme indisponible').toMatch(/non disponible|indisponible|unavailable/i);
+  expect(log.slice(before).join(' | '), 'l’activation annonce la raison').toMatch(/Déplacement indisponible : la liste est regroupée/);
+  expect(await handle.getAttribute('aria-pressed'), 'la ligne n’est pas saisie').toBe('false');
 });
