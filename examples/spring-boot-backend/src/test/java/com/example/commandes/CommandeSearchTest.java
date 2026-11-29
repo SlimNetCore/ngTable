@@ -218,6 +218,24 @@ class CommandeSearchTest {
         .andExpect(status().isBadRequest());
   }
 
+  /** Défilement continu : chaque bloc est une page ; les résumés ne sont calculés que pour le bloc qui les demande. */
+  @Test
+  void blocs_resumesSeulementSurDemande() throws Exception {
+    MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+    String block = """
+        {"filters": {}, "page": {"index": %d, "size": 100}, "startRow": %d, "endRow": %d,
+         "groupBy": "statut", "groupLevels": ["urgent"], "collapsedGroupPaths": [["ANNULEE"]], "groupSummariesNeeded": %s}
+        """;
+    mvc.perform(post("/api/commandes/search").contentType(MediaType.APPLICATION_JSON).content(block.formatted(0, 0, 100, true)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.rows.length()").value(100))
+        .andExpect(jsonPath("$.groupSummaries[?(@.key == 'VALIDEE')].children[0].key").value("false"));
+    mvc.perform(post("/api/commandes/search").contentType(MediaType.APPLICATION_JSON).content(block.formatted(1, 100, 200, false)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.rows.length()").value((int) all.stream().filter(c -> c.getStatut() != CommandeStatut.ANNULEE).count() - 100))
+        .andExpect(jsonPath("$.groupSummaries").value(org.hamcrest.Matchers.nullValue()));
+  }
+
   @Test
   void pageSuivante_etGroupeVideReplie() {
     NgTable.Query page2 = new NgTable.Query(null, List.of(), Map.of(), new NgTable.Page(1, 50), "", "statut", List.of(""));

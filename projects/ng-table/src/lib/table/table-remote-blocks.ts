@@ -3,8 +3,11 @@ import {Observable} from 'rxjs';
 import {take} from 'rxjs/operators';
 import {VirtualRange} from '../virtual-window';
 import {BlockCache, NgTableLoadingRow} from '../block-cache';
-import type {NgTableBlockRequest, NgTableBlockResult} from '../ng-table.models';
+import {buildBlockGroupLayout} from '../block-group-layout';
+import type {NgTableBlockRequest, NgTableBlockResult, NgTableGroupSummary} from '../ng-table.models';
+import type {NgTableGroupRow} from '../row-grouping';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableGrouping} from './table-grouping';
 import type {TableQueryState} from './table-query-state';
 import type {TableViewport} from './table-viewport';
 
@@ -14,6 +17,7 @@ export type TableRemoteBlocksHost<T> = Pick<
   'cacheBlockSize' | 'dataMode' | 'maxBlocksInCache' | 'maxConcurrentBlockRequests' | 'prefetchBlocks' | 'remoteBlockError' |
   'remoteDatasource' | 'tableWrapElement'
 > & {
+  readonly grouping: Pick<TableGrouping<T>, 'collapsedGroups' | 'groupColumns'>;
   readonly query: Pick<TableQueryState<T>, 'buildRemoteQuery'>;
   readonly viewport: Pick<TableViewport<T>, 'rowHeight' | 'scrollTop' | 'virtualRange'>;
 };
@@ -41,6 +45,54 @@ export class TableRemoteBlocks<T> {
 
   private lastBlockRangeStart = 0;
 
+  /**
+   * Regroupement : résumés des groupes reçus avec les blocs (`NgTableBlockResult.groupSummaries`). Ils donnent le
+   * nombre de lignes de chaque groupe, donc la place de chaque en-tête dans la liste. `null` tant qu'aucun n'est arrivé.
+   */
+  readonly groupSummaries = signal<readonly NgTableGroupSummary[] | null>(null);
+
+  /** Génération du cache pour laquelle les résumés ont été demandés : on ne les demande qu'une fois par génération. */
+  private summariesAskedFor = -1;
+
+  /**
+   * Regroupement : correspondance entre ce qui est affiché (lignes et en-têtes de groupe) et les lignes du serveur.
+   * `null` sans regroupement, ou tant que les résumés ne sont pas arrivés.
+   */
+  readonly groupLayout = computed(() => {
+    const columns = this.table.grouping.groupColumns();
+    const summaries = this.groupSummaries();
+    return this.blockMode() && columns.length > 0 && summaries ? buildBlockGroupLayout<T>(summaries, columns, this.table.grouping.collapsedGroups()) : null;
+  });
+
+  /** Nombre d'éléments à faire défiler : les lignes du serveur, plus les en-têtes de groupe. */
+  displayCount(): number {
+    this.blockVersion();
+    return this.groupLayout()?.count ?? this.blockCache.rowCount;
+  }
+
+  /** Ce qui est affiché à la position `index` : une ligne chargée, un en-tête de groupe, ou une ligne d'attente. */
+  itemAt(index: number): T | NgTableGroupRow<T> | NgTableLoadingRow {
+    const layout = this.groupLayout();
+    if (!layout) {
+      return this.blockCache.rowAt(index) ?? new NgTableLoadingRow(index);
+    }
+    const item = layout.itemAt(index);
+    if (item?.kind === 'group') {
+      return item.header;
+    }
+    return (item ? this.blockCache.rowAt(item.serverIndex) : undefined) ?? new NgTableLoadingRow(index);
+  }
+
+  /** Lignes chargées parmi les positions `[start, end)` (sans les en-têtes de groupe ni les lignes d'attente). */
+  loadedRows(start: number, end: number): T[] {
+    const layout = this.groupLayout();
+    if (!layout) {
+      return this.blockCache.loadedRows(start, end);
+    }
+    const rows = layout.serverRange(start, end);
+    return rows ? this.blockCache.loadedRows(rows.start, rows.end) : [];
+  }
+
   /** Position d'une ligne chargée du modèle par blocs dans la tranche rendue, ou `undefined`. */
   blockRowIndex(row: unknown): number | undefined {
     const range = this.table.viewport.virtualRange();
@@ -48,7 +100,7 @@ export class TableRemoteBlocks<T> {
       return undefined;
     }
     for (let index = range.start; index < range.end; index++) {
-      if (this.blockCache.rowAt(index) === row) {
+      if (this.itemAt(index) === row) {
         return index;
       }
     }
@@ -58,7 +110,23 @@ export class TableRemoteBlocks<T> {
   /** Ligne d'attente d'un bloc en échec plutôt qu'en chargement. */
   isFailedLoadingRow(row: NgTableLoadingRow): boolean {
     this.blockVersion();
-    return this.blockCache.blockState(Math.floor(row.index / this.blockCache.blockSize)) === 'failed';
+    const item = this.groupLayout()?.itemAt(row.index);
+    const serverIndex = item?.kind === 'row' ? item.serverIndex : row.index;
+    return this.blockCache.blockState(Math.floor(serverIndex / this.blockCache.blockSize)) === 'failed';
+  }
+
+  /**
+   * Un groupe vient d'être replié ou déplié : les lignes du serveur changent de rang, le cache repart de zéro sans
+   * quitter l'endroit affiché. Le nombre de lignes attendu se déduit des résumés en main, en attendant ceux que
+   * la prochaine réponse apportera.
+   */
+  onGroupsToggled(): void {
+    this.resetBlocks(true);
+    const layout = this.groupLayout();
+    if (layout) {
+      this.blockCache.totalCount = layout.rowCount;
+    }
+    this.blockVersion.update((version) => version + 1);
   }
 
   /** Hauteur des lignes d'attente : celle, mesurée, des lignes de données. */
@@ -82,6 +150,7 @@ export class TableRemoteBlocks<T> {
     this.blockCache.purge(keepPosition);
     this.blocksInFlight = 0;
     if (!keepPosition) {
+      this.groupSummaries.set(null); // tri, filtres ou niveaux ont changé : les comptes en main ne valent plus
       const wrap = this.table.tableWrapElement()?.nativeElement;
       if (wrap) {
         wrap.scrollTop = 0;
@@ -105,25 +174,39 @@ export class TableRemoteBlocks<T> {
     }
     // Demandes parties pour une zone quittée depuis : signalées comme inutiles. La place n'est rendue qu'à la
     // réponse (ou au rejet d'une requête réellement annulée), pour ne jamais dépasser le nombre de requêtes simultanées.
-    for (const blockIndex of this.blockCache.staleLoadingBlocks(range.start, range.end, prefetch + 1)) {
+    // Regroupement : la zone affichée compte des en-têtes de groupe, que le serveur ne connaît pas. On demande les
+    // lignes du serveur qu'elle couvre. Sans résumés encore (première demande), les deux numérotations coïncident.
+    const grouped = this.table.grouping.groupColumns().length > 0;
+    const layout = this.groupLayout();
+    const summariesWanted = grouped && this.summariesAskedFor !== this.blockCache.generation;
+    // Rien que des en-têtes à l'écran : le premier bloc suffit à rapporter les résumés s'ils manquent.
+    const rows = layout ? (layout.serverRange(range.start, range.end) ?? (summariesWanted ? {start: 0, end: 1} : null)) : range;
+    if (!rows) {
+      return;
+    }
+    for (const blockIndex of this.blockCache.staleLoadingBlocks(rows.start, rows.end, prefetch + 1)) {
       this.blockRequests.get(blockIndex)?.controller.abort();
     }
-    const visible = this.blockCache.missingBlocks(range.start, range.end);
+    const visible = this.blockCache.missingBlocks(rows.start, rows.end);
     // D'avance, seulement quand toute la zone affichée est servie ou demandée.
-    const ahead = prefetch > 0 ? this.blockCache.prefetchBlocks(range.start, range.end, this.blockScrollDirection, prefetch) : [];
+    const ahead = prefetch > 0 ? this.blockCache.prefetchBlocks(rows.start, rows.end, this.blockScrollDirection, prefetch) : [];
     for (const blockIndex of [...visible, ...ahead]) {
       if (this.blocksInFlight >= Math.max(1, this.table.maxConcurrentBlockRequests())) {
         return; // la suite partira quand une réponse libérera une place
       }
       const generation = this.blockCache.generation;
       const controller = new AbortController();
+      // Les résumés de groupes ne dépendent pas du bloc : une seule demande par génération du cache les rapporte.
+      const asksSummaries = grouped && this.summariesAskedFor !== generation;
+      if (asksSummaries) {
+        this.summariesAskedFor = generation;
+      }
       const request: NgTableBlockRequest<T> = {
         ...this.table.query.buildRemoteQuery(blockIndex, size),
         afterRow: blockIndex > 0 ? this.blockCache.rowAt(blockIndex * size - 1) : undefined,
         beforeRow: this.blockCache.rowAt((blockIndex + 1) * size),
         page: {index: blockIndex, size},
-        groupBy: null,
-        collapsedGroups: [],
+        ...(grouped ? {groupSummariesNeeded: asksSummaries} : {}),
         startRow: blockIndex * size,
         endRow: (blockIndex + 1) * size,
         signal: controller.signal,
@@ -138,9 +221,19 @@ export class TableRemoteBlocks<T> {
         this.onBlockSettled(generation, apply);
       };
       this.blockResponse(datasource.getRows(request), controller.signal).then(
-        (response) => settled(() => this.blockCache.resolve(generation, blockIndex, response.rows, response.totalCount)),
+        (response) =>
+          settled(() => {
+            const applied = this.blockCache.resolve(generation, blockIndex, response.rows, response.totalCount);
+            if (applied && grouped && response.groupSummaries !== undefined) {
+              this.groupSummaries.set(response.groupSummaries);
+            }
+            return applied;
+          }),
         (error: unknown) =>
           settled(() => {
+            if (asksSummaries && this.summariesAskedFor === generation) {
+              this.summariesAskedFor = -1; // la demande qui devait les rapporter n'a pas abouti : la suivante les redemande
+            }
             if (controller.signal.aborted) {
               // Annulée par la table : ni erreur ni bloc en échec, il sera redemandé s'il redevient utile.
               this.blockCache.forget(generation, blockIndex);
@@ -199,6 +292,8 @@ export class TableRemoteBlocks<T> {
       const maxBlocks = Math.max(1, this.table.maxBlocksInCache());
       untracked(() => {
         this.abortBlockRequests();
+        this.groupSummaries.set(null);
+        this.summariesAskedFor = -1;
         this.blockCache = new BlockCache<T>(size, maxBlocks);
         this.blocksInFlight = 0;
         this.blockVersion.update((version) => version + 1);

@@ -49,6 +49,12 @@ export interface NgTableGroupSummary {
  * `{index: n° du bloc, size: taille du bloc}` : un backend paginé existant convient tel quel.
  */
 export interface NgTableBlockRequest<T = unknown> extends NgTableRemoteQuery {
+  /**
+   * Regroupement : `true` sur la demande qui doit rapporter les résumés de groupes (`NgTableBlockResult.groupSummaries`),
+   * c'est-à-dire la première après un changement de tri, de filtre, de niveaux ou de groupes repliés ; `false` sur les
+   * autres, pour épargner au serveur un calcul qui ne dépend pas du bloc. Absent sans regroupement.
+   */
+  groupSummariesNeeded?: boolean;
   /** Première ligne demandée (incluse). */
   startRow: number;
   /** Dernière ligne demandée (exclue). */
@@ -72,8 +78,18 @@ export interface NgTableBlockRequest<T = unknown> extends NgTableRemoteQuery {
 /** Réponse à `NgTableBlockRequest`. */
 export interface NgTableBlockResult<T> {
   rows: readonly T[];
-  /** Nombre total de lignes correspondant à la requête (toutes pages confondues). */
+  /**
+   * Nombre total de lignes correspondant à la requête (toutes pages confondues). Avec un regroupement : les lignes
+   * des groupes dépliés seulement, comme en mode paginé.
+   */
   totalCount: number;
+  /**
+   * Regroupement (`groupBy` dans la requête) : l'arbre ordonné des groupes, avec leur nombre de lignes et leurs
+   * agrégats, comme `[groupSummaries]` en mode paginé. La table en a besoin pour placer les en-têtes de groupe dans
+   * la liste : sans lui, les lignes s'affichent sans en-tête. À renvoyer au moins quand la requête porte
+   * `groupSummariesNeeded: true` ; omis (`undefined`), les résumés en main sont gardés.
+   */
+  groupSummaries?: NgTableGroupSummary[] | null;
 }
 
 /**

@@ -307,6 +307,7 @@
               [attr.data-ngt-group-extra]="grouping.isStickyGroupExtra(group) ? '' : null"
               [class.group-row--sticky]="stickyGroupHeaders()"
               [style.--ngt-group-depth]="stickyGroupHeaders() ? group.depth : null"
+              [style.height.px]="remote.blockMode() ? viewport.rowHeight() : null"
               [class.group-row--static]="!grouping.groupsCollapsible()" class="cdk-row group-row"
               role="row"
             >

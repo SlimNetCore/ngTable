@@ -65,7 +65,7 @@ export type TableRenderHost<T> = Pick<
   readonly grouping: Pick<TableGrouping<T>, 'formatAggregates' | 'stickyGroupExtras'>;
   readonly live: Pick<TableLiveUpdates<T>, 'flashClassFn' | 'flashes'>;
   readonly paging: Pick<TablePaging<T>, 'pageItems'>;
-  readonly remote: Pick<TableRemoteBlocks<T>, 'blockCache' | 'blockMode' | 'blockRowIndex' | 'blockVersion'>;
+  readonly remote: Pick<TableRemoteBlocks<T>, 'blockMode' | 'blockRowIndex' | 'blockVersion' | 'itemAt'>;
   readonly reuse: Pick<TableRowReuse<T>, 'rowReuseActive' | 'rowSlotIndexes' | 'rowSlotOfItem' | 'rowSlots'>;
   readonly sticky: Pick<TableSticky<T>, 'stickyCells'>;
   readonly tree: Pick<TableTree<T>, 'active' | 'filterActive'>;
@@ -110,7 +110,7 @@ export class TableRender<T> {
       this.table.remote.blockVersion();
       const items: TableItem<T>[] = [new NgTableSpacerRow('top', 0)];
       for (let index = range.start; index < range.end; index++) {
-        items.push(this.table.remote.blockCache.rowAt(index) ?? new NgTableLoadingRow(index));
+        items.push(this.table.remote.itemAt(index));
       }
       items.push(new NgTableSpacerRow('bottom', 0));
       return items;

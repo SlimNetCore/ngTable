@@ -17,7 +17,7 @@ export type TablePagingHost<T> = Pick<
   readonly data: Pick<TableData<T>, 'filteredSortedRows'>;
   readonly grouping: Pick<TableGrouping<T>, 'collapsedGroups' | 'groupColumns' | 'groupUnits'>;
   readonly query: Pick<TableQueryState<T>, 'buildRemoteQuery' | 'emitRemoteQuery'>;
-  readonly remote: Pick<TableRemoteBlocks<T>, 'blockCache' | 'blockMode' | 'blockVersion'>;
+  readonly remote: Pick<TableRemoteBlocks<T>, 'blockMode' | 'blockVersion' | 'loadedRows'>;
   readonly viewport: Pick<TableViewport<T>, 'virtualRange'>;
 };
 
@@ -42,7 +42,7 @@ export class TablePaging<T> {
       // Lignes chargées de la zone rendue : ce que l'utilisateur voit (sélection, clavier).
       this.table.remote.blockVersion();
       const range = this.table.viewport.virtualRange();
-      return range ? this.table.remote.blockCache.loadedRows(range.start, range.end) : [];
+      return range ? this.table.remote.loadedRows(range.start, range.end) : [];
     }
     if (this.table.dataMode() === 'remote') {
       // Regroupées ou non, les lignes restent dans l'ordre renvoyé par le serveur.

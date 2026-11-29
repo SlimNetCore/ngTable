@@ -29,6 +29,8 @@ curl -X POST http://localhost:8080/api/commandes/search -H "Content-Type: applic
 
 La réponse porte les sous-groupes de chaque groupe dans `groupSummaries[].children`, avec leur compte et leur somme. `NgTableJpaSearch` fait un `GROUP BY` par niveau et ne calcule pas les sous-groupes d'un groupe replié. Colonnes regroupables de l'exemple : `client`, `statut`, `dateCommande`, `urgent`.
 
+En défilement continu (`[remoteDatasource]`), chaque bloc est une page de ce même endpoint. La table ajoute `"groupSummariesNeeded": false` aux blocs qui n'ont pas besoin des résumés : le serveur ne fait alors aucun `GROUP BY` et renvoie `groupSummaries: null`.
+
 Export (ce qu'émet `(remoteExportRequested)`) :
 
 ```bash

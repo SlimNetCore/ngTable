@@ -20,7 +20,7 @@ export type TableViewportHost<T> = Pick<
   readonly filtering: Pick<TableFiltering<T>, 'requestFilterPositionUpdate'>;
   readonly grouping: Pick<TableGrouping<T>, 'stickyGroupExtras'>;
   readonly paging: Pick<TablePaging<T>, 'pageItems'>;
-  readonly remote: Pick<TableRemoteBlocks<T>, 'blockCache' | 'blockMode' | 'blockVersion'>;
+  readonly remote: Pick<TableRemoteBlocks<T>, 'blockCache' | 'blockMode' | 'blockVersion' | 'displayCount'>;
   readonly render: Pick<TableRender<T>, 'tableRows' | 'totals'>;
 };
 
@@ -222,8 +222,7 @@ export class TableViewport<T> {
   /** Nombre d'éléments à faire défiler : total serveur en modèle par blocs, sinon éléments de la page. */
   readonly virtualCount: Signal<number> = computed<number>(() => {
     if (this.table.remote.blockMode()) {
-      this.table.remote.blockVersion();
-      return this.table.remote.blockCache.rowCount;
+      return this.table.remote.displayCount();
     }
     return this.table.paging.pageItems().length;
   });

@@ -41,7 +41,7 @@ export type TableGroupingHost<T> = Pick<
   readonly filtering: Pick<TableFiltering<T>, 'resolvedFilterOptions'>;
   readonly paging: Pick<TablePaging<T>, 'pageItems' | 'pagingActive'>;
   readonly query: Pick<TableQueryState<T>, 'buildRemoteQuery' | 'emitRemoteQuery' | 'onQueryStateChanged'>;
-  readonly remote: Pick<TableRemoteBlocks<T>, 'blockMode'>;
+  readonly remote: Pick<TableRemoteBlocks<T>, 'blockMode' | 'groupSummaries' | 'onGroupsToggled'>;
   readonly sorting: Pick<TableSorting<T>, 'sortState'>;
   readonly tree: Pick<TableTree<T>, 'active'>;
   readonly viewport: Pick<TableViewport<T>, 'virtualRange'>;
@@ -80,7 +80,13 @@ export class TableGrouping<T> {
    * doit savoir où placer son en-tête : il faut la liste ordonnée des groupes
    * (`[groupSummaries]`). Sans elle, les groupes ne se replient pas.
    */
-  readonly groupsCollapsible = computed(() => this.table.dataMode() === 'local' || !!this.table.groupSummaries());
+  readonly groupsCollapsible = computed(() => this.table.dataMode() === 'local' || this.table.remote.blockMode() || !!this.summaries());
+
+  /**
+   * Résumés de groupes du serveur : ceux que le parent fournit (`[groupSummaries]`), ou, en modèle par blocs, ceux
+   * que la source renvoie avec ses blocs.
+   */
+  private readonly summaries = computed(() => (this.table.remote.blockMode() ? this.table.remote.groupSummaries() : this.table.groupSummaries()));
 
   /** Des lignes se déplient (arbre, ligne détail, groupes) : `aria-expanded` n'est permis sur une ligne que dans un `treegrid`. */
   readonly rowsExpandable = computed(
@@ -88,7 +94,7 @@ export class TableGrouping<T> {
   );
 
   /** Résumés serveur de tous les niveaux, par clé complète de groupe (chemin depuis le premier niveau). */
-  private readonly summariesByKey = computed(() => remoteSummariesByPath(this.table.groupSummaries() ?? []));
+  private readonly summariesByKey = computed(() => remoteSummariesByPath(this.summaries() ?? []));
 
   /** Colonnes proposées dans le menu « Grouper ». */
   readonly groupableColumns = computed(() =>
@@ -105,7 +111,8 @@ export class TableGrouping<T> {
 
   private readonly groups = computed(() => {
     const column = this.groupColumn();
-    if (!column || this.table.tree.active()) {
+    // Modèle par blocs : la table n'a pas la liste des lignes, les en-têtes viennent des résumés du serveur.
+    if (!column || this.table.tree.active() || this.table.remote.blockMode()) {
       return null;
     }
     if (this.table.dataMode() === 'remote') {
@@ -316,7 +323,7 @@ export class TableGrouping<T> {
   /** Voir `NgTableComponent.collapseAllGroups`. */
   collapseAllGroups(): void {
     const keys = this.table.dataMode() === 'remote'
-      ? (this.table.groupSummaries() ?? []).map((summary) => summary.key)
+      ? (this.summaries() ?? []).map((summary) => summary.key)
       : (this.groups() ?? []).map((group) => group.key);
     this.setCollapsedGroups(new Set(keys));
     this.table.announce([this.table.effectiveLabels().announceAllCollapsed]);
@@ -338,9 +345,13 @@ export class TableGrouping<T> {
     if (this.table.dataMode() !== 'remote' || !this.groupsCollapsible()) {
       return;
     }
+    if (this.table.remote.blockMode()) {
+      this.table.remote.onGroupsToggled();
+      return;
+    }
     const size = this.table.pageSize();
     if (this.table.paging.pagingActive() && size > 0) {
-      const expandedRows = remoteExpandedRowCount(this.table.groupSummaries() ?? [], keys);
+      const expandedRows = remoteExpandedRowCount(this.summaries() ?? [], keys);
       const lastPage = Math.max(0, Math.ceil(expandedRows / size) - 1);
       if (this.table.pageIndex() > lastPage) {
         this.table.pageIndex.set(lastPage);

@@ -1147,7 +1147,21 @@ Les lignes peuvent être regroupées par la valeur d'une colonne (mode `local`),
   ]}
   ```
   L'exemple Spring Boot (`examples/spring-boot-backend`, Étape 17ter) le fait en JPA : un `GROUP BY` par niveau. La page Expert de la démo le montre, avec le serveur simulé ou avec Spring.
-- **Limite** : pas de regroupement avec le modèle par blocs (`[remoteDatasource]`). Un regroupement fin sur beaucoup de lignes renvoie beaucoup de sous-groupes (un par combinaison de valeurs) : gardez les niveaux les plus fins pour la fin, ou repliez les groupes.
+- **En défilement continu** (`[remoteDatasource]`, modèle par blocs), le regroupement fonctionne aussi, sur un ou plusieurs niveaux. La table n'a que des blocs de lignes : c'est avec les résumés de groupes qu'elle place les en-têtes dans la liste.
+  1. Chaque demande de bloc porte `groupBy`, `groupLevels` et les groupes repliés, comme une requête paginée. Le serveur renvoie les lignes des groupes dépliés, triées par groupe ; `startRow` et `endRow` comptent ces lignes-là, sans les en-têtes.
+  2. La demande qui porte `groupSummariesNeeded: true` (la première après un changement de tri, de filtre, de niveaux ou de groupes repliés) doit renvoyer `groupSummaries` dans `NgTableBlockResult`, au même format que `[groupSummaries]`. Sur les autres blocs, omettez-les : la table garde ceux qu'elle a, et le serveur s'épargne les `GROUP BY`.
+  3. Replier ou déplier un groupe vide le cache de blocs sans quitter l'endroit affiché, et redemande les blocs visibles avec les nouveaux groupes repliés.
+
+  ```ts
+  datasource: NgTableRemoteDatasource<Commande> = {
+    getRows: async (request) => {
+      const page = await this.api.search(request);   // même endpoint qu'en mode paginé : page.index / page.size = le bloc
+      return {rows: page.rows, totalCount: page.total, groupSummaries: request.groupSummariesNeeded ? page.groupSummaries : undefined};
+    },
+  };
+  ```
+  Sans `groupSummaries`, les lignes s'affichent triées par groupe mais sans en-tête. Les en-têtes de groupe collants (`[stickyGroupHeaders]`) ne sont pas disponibles dans ce modèle.
+- **Limite** : un regroupement fin sur beaucoup de lignes renvoie beaucoup de sous-groupes (un par combinaison de valeurs) : gardez les niveaux les plus fins pour la fin, ou repliez les groupes.
 - Le panneau se règle par les jetons `--ngt-*` (rayon `--ngt-radius-control`, accent). Textes : `labels.groupPanelLabel`, `groupPanelHint`, `groupRemove`, `groupAdd`.
 ### Étape 11 — Visibilité des colonnes
 
@@ -1567,7 +1581,8 @@ public final class NgTable {
       String groupBy,
       List<String> groupLevels,
       List<String> collapsedGroups,
-      List<List<String>> collapsedGroupPaths) {
+      List<List<String>> collapsedGroupPaths,
+      Boolean groupSummariesNeeded) {
 
     public Query {
       // `sorts` porte tous les niveaux ; `sort` seul vient d'une ancienne version du client.
@@ -1586,7 +1601,22 @@ public final class NgTable {
     /** Requête à un seul niveau de regroupement (ou sans regroupement). */
     public Query(Sort sort, List<Sort> sorts, Map<String, String> filters, Page page, String search, String groupBy,
         List<String> collapsedGroups) {
-      this(sort, sorts, filters, page, search, groupBy, null, collapsedGroups, null);
+      this(sort, sorts, filters, page, search, groupBy, null, collapsedGroups, null, null);
+    }
+
+    /** Requête paginée sur plusieurs niveaux de regroupement : les résumés de groupes sont toujours calculés. */
+    public Query(Sort sort, List<Sort> sorts, Map<String, String> filters, Page page, String search, String groupBy,
+        List<String> groupLevels, List<String> collapsedGroups, List<List<String>> collapsedGroupPaths) {
+      this(sort, sorts, filters, page, search, groupBy, groupLevels, collapsedGroups, collapsedGroupPaths, null);
+    }
+
+    /**
+     * Faut-il calculer les résumés de groupes ? Toujours en mode paginé. En défilement continu
+     * ({@code [remoteDatasource]}), la table ne les demande qu'avec le premier bloc d'une requête
+     * ({@code groupSummariesNeeded: true}) : les autres blocs s'épargnent les {@code GROUP BY}.
+     */
+    public boolean wantsGroupSummaries() {
+      return !Boolean.FALSE.equals(groupSummariesNeeded);
     }
 
     /** Toutes les colonnes de regroupement, du premier niveau au dernier ; vide sans regroupement. */
@@ -1681,7 +1711,7 @@ public final class NgTable {
 
     /** La requête de la table (filtres, recherche, tri, regroupement). */
     public Query query() {
-      return new Query(sort, sorts, filters, page, search, groupBy, groupLevels, collapsedGroups, collapsedGroupPaths);
+      return new Query(sort, sorts, filters, page, search, groupBy, groupLevels, collapsedGroups, collapsedGroupPaths, null);
     }
   }
 }
@@ -1867,7 +1897,8 @@ public class NgTableJpaSearch<E> {
     long total = count(query, groups, true);
 
     // 3. Les résumés : les groupes de chaque niveau (repliés compris), dans le même ordre que les lignes.
-    List<NgTable.GroupSummary> summaries = groups.isEmpty() ? null : summaries(query, groups);
+    // En défilement continu, seul le premier bloc d'une requête les demande.
+    List<NgTable.GroupSummary> summaries = groups.isEmpty() || !query.wantsGroupSummaries() ? null : summaries(query, groups);
     return new NgTable.Result<>(rows, total, summaries);
   }
 

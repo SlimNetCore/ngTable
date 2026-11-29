@@ -19,7 +19,8 @@ public final class NgTable {
       String groupBy,
       List<String> groupLevels,
       List<String> collapsedGroups,
-      List<List<String>> collapsedGroupPaths) {
+      List<List<String>> collapsedGroupPaths,
+      Boolean groupSummariesNeeded) {
 
     public Query {
       // `sorts` porte tous les niveaux ; `sort` seul vient d'une ancienne version du client.
@@ -38,7 +39,22 @@ public final class NgTable {
     /** Requête à un seul niveau de regroupement (ou sans regroupement). */
     public Query(Sort sort, List<Sort> sorts, Map<String, String> filters, Page page, String search, String groupBy,
         List<String> collapsedGroups) {
-      this(sort, sorts, filters, page, search, groupBy, null, collapsedGroups, null);
+      this(sort, sorts, filters, page, search, groupBy, null, collapsedGroups, null, null);
+    }
+
+    /** Requête paginée sur plusieurs niveaux de regroupement : les résumés de groupes sont toujours calculés. */
+    public Query(Sort sort, List<Sort> sorts, Map<String, String> filters, Page page, String search, String groupBy,
+        List<String> groupLevels, List<String> collapsedGroups, List<List<String>> collapsedGroupPaths) {
+      this(sort, sorts, filters, page, search, groupBy, groupLevels, collapsedGroups, collapsedGroupPaths, null);
+    }
+
+    /**
+     * Faut-il calculer les résumés de groupes ? Toujours en mode paginé. En défilement continu
+     * ({@code [remoteDatasource]}), la table ne les demande qu'avec le premier bloc d'une requête
+     * ({@code groupSummariesNeeded: true}) : les autres blocs s'épargnent les {@code GROUP BY}.
+     */
+    public boolean wantsGroupSummaries() {
+      return !Boolean.FALSE.equals(groupSummariesNeeded);
     }
 
     /** Toutes les colonnes de regroupement, du premier niveau au dernier ; vide sans regroupement. */
@@ -133,7 +149,7 @@ public final class NgTable {
 
     /** La requête de la table (filtres, recherche, tri, regroupement). */
     public Query query() {
-      return new Query(sort, sorts, filters, page, search, groupBy, groupLevels, collapsedGroups, collapsedGroupPaths);
+      return new Query(sort, sorts, filters, page, search, groupBy, groupLevels, collapsedGroups, collapsedGroupPaths, null);
     }
   }
 }

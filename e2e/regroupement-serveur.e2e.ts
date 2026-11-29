@@ -89,3 +89,45 @@ test('menu « Grouper » : plusieurs colonnes se cochent, chacune devient un niv
   await page.getByRole('menuitemradio', {name: 'Aucun regroupement'}).click();
   await expect(groups(page)).toHaveCount(0);
 });
+
+test('défilement continu : en-têtes de groupe placés d’après les résumés du serveur, repli, dernière ligne atteignable', async ({page}) => {
+  await open(page);
+  await page.getByRole('radio', {name: /Défilement continu/}).click();
+  await page.getByRole('switch', {name: /Regroupement/}).click();
+  await expect(groups(page).first()).toContainText('Statut');
+  expect((await describe(page)).slice(0, 2)).toEqual(['1▾Statut :', '2▾Client :']);
+
+  const table = page.locator('ng-table table').first();
+  const wrap = page.locator('ng-table .table-wrap').first();
+  // 2 000 commandes côté serveur : le total à faire défiler compte aussi l'en-tête de colonnes et les en-têtes de groupe.
+  const rowCount = async () => Number(await table.getAttribute('aria-rowcount'));
+  const headers = (await rowCount()) - 2000 - 1;
+  expect(headers).toBeGreaterThan(4);
+  // En-têtes de groupe et lignes ont la même hauteur : la barre de défilement ne dérive pas.
+  const heights = await page.locator('ng-table tbody tr.group-row, ng-table tbody tr.data-row').evaluateAll((rows) => [...new Set(rows.map((row) => Math.round(row.getBoundingClientRect().height)))]);
+  expect(heights).toHaveLength(1);
+
+  // Tout en bas : la dernière ligne du serveur est là, entière.
+  await wrap.evaluate((element) => (element.scrollTop = element.scrollHeight));
+  const last = page.locator('ng-table tr.data-row').last();
+  await expect(page.locator('ng-table tr.loading-row')).toHaveCount(0);
+  const [lastBox, wrapBox] = [await last.boundingBox(), await wrap.boundingBox()];
+  expect(lastBox!.y + lastBox!.height).toBeLessThanOrEqual(wrapBox!.y + wrapBox!.height + 2);
+
+  // Replier le premier sous-groupe : son en-tête reste, ses lignes sortent du total, le suivant remonte.
+  await wrap.evaluate((element) => (element.scrollTop = 0));
+  const child = groups(page).nth(1);
+  const childCount = await countOf(child);
+  const before = await rowCount();
+  await child.click();
+  await expect(groups(page).nth(1)).toHaveAttribute('aria-expanded', 'false');
+  await expect(groups(page).nth(2)).toHaveAttribute('aria-level', '2');
+  await expect.poll(rowCount).toBe(before - childCount);
+
+  // Changer de tri garde le regroupement ; revenir aux pages aussi.
+  await page.locator('th.cdk-column-montant .header-button').click();
+  await expect(groups(page).first()).toContainText('Statut');
+  await page.getByRole('radio', {name: 'Pages'}).click();
+  await expect(groups(page).first()).toContainText('Statut');
+  await expect(page.locator('.ngt-pager__range')).toBeVisible();
+});

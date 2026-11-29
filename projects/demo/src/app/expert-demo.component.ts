@@ -92,7 +92,7 @@ type CellTemplate = NgTableColumn<Commande>['cellTemplate'];
           <mat-button-toggle [value]="true">Défilement continu (blocs)</mat-button-toggle>
         </mat-button-toggle-group>
         @if (continuous()) {
-          <span class="server">Blocs de 100 lignes chargés au fil du défilement (<code>[remoteDatasource]</code>) ; regroupement indisponible.</span>
+          <span class="server">Blocs de 100 lignes chargés au fil du défilement (<code>[remoteDatasource]</code>). Le regroupement y fonctionne aussi : les en-têtes de groupe se placent d'après les résumés que le serveur renvoie avec le premier bloc.</span>
         }
       </div>
       <div class="actions-row">
@@ -131,7 +131,7 @@ type CellTemplate = NgTableColumn<Commande>['cellTemplate'];
           <mat-icon>deselect</mat-icon> Vider la sélection ({{ selectedKeys().length }})
         </button>
         <mat-slide-toggle [checked]="english()" (change)="english.set($event.checked)">Textes en anglais</mat-slide-toggle>
-        <mat-slide-toggle [checked]="grouping()" [disabled]="continuous()" (change)="setGrouping($event.checked)">Regroupement (côté serveur)</mat-slide-toggle>
+        <mat-slide-toggle [checked]="grouping()" (change)="setGrouping($event.checked)">Regroupement (côté serveur)</mat-slide-toggle>
         @if (grouping()) {
           <span>
             <span class="setting-label">Niveaux de regroupement</span>
@@ -240,7 +240,10 @@ type CellTemplate = NgTableColumn<Commande>['cellTemplate'];
         <li>Plusieurs niveaux côté serveur : <code>[(groupLevels)]</code> ajoute des sous-groupes (statut, puis client, puis date).
           La requête porte <code>groupLevels</code> et <code>collapsedGroupPaths</code> (un chemin par groupe replié) ; le serveur
           trie par niveau et renvoie les sous-groupes dans <code>children</code>, avec leur compte et leur somme. Les niveaux
-          se choisissent ci-dessus, ou dans le panneau de regroupement de la table.</li>
+          se choisissent ci-dessus, ou dans le menu « Grouper » de la table.</li>
+        <li>Regroupement en défilement continu : avec <code>[remoteDatasource]</code>, la source renvoie les résumés de groupes
+          avec le bloc qui porte <code>groupSummariesNeeded</code>. La table en déduit la place de chaque en-tête dans la liste,
+          et ne demande au serveur que les blocs de lignes des groupes dépliés à l'écran.</li>
         <li>Vrai backend au choix : Spring Boot + JPA (<code>examples/spring-boot-backend</code>), appelé par
           <code>fetch</code> via le proxy <code>/api</code> de <code>npm start</code>.</li>
         <li>Export généré côté serveur (<code>exportMode='remote'</code>) : <code>(remoteExportRequested)</code> porte la
@@ -308,7 +311,7 @@ export class ExpertDemoComponent {
    */
   protected readonly datasource: NgTableRemoteDatasource<Commande> = {
     getRows: async (request) => {
-      this.log('getRows', `lignes ${request.startRow}–${request.endRow - 1}`);
+      this.log('getRows', `lignes ${request.startRow}–${request.endRow - 1}${request.groupSummariesNeeded ? ', avec les résumés de groupes' : ''}`);
       this.lastQuery = request;
       this.blocksRequested.update((count) => count + 1);
       const page = await this.api.query(request);
@@ -316,7 +319,9 @@ export class ExpertDemoComponent {
       this.total.set(page.total);
       this.lastServerMs.set(Math.round(page.serverMs));
       this.serverStatus.set(`Serveur : ${page.total.toLocaleString('fr-FR')} commande(s) ; bloc ${request.page.index + 1} reçu.`);
-      return {rows: page.rows, totalCount: page.total};
+      // Regroupement : les résumés de groupes ne dépendent pas du bloc. La table les demande une fois
+      // (`groupSummariesNeeded`) ; sur les autres blocs, `undefined` lui dit de garder ceux qu'elle a.
+      return {rows: page.rows, totalCount: page.total, groupSummaries: request.groupSummariesNeeded ? page.groupSummaries : undefined};
     },
   };
 
@@ -394,11 +399,7 @@ export class ExpertDemoComponent {
     this.continuous.set(continuous);
     this.loading.set(false);
     this.blocksRequested.set(0);
-    if (continuous) {
-      this.grouping.set(false);
-      this.groupBy.set(null);
-      this.groupLevels.set([]);
-    } else {
+    if (!continuous) {
       this.pageIndex.set(0);
       void this.load({...this.lastQuery, page: {index: 0, size: this.pageSize()}});
     }

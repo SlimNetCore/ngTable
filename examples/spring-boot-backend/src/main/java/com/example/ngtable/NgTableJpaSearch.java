@@ -77,7 +77,8 @@ public class NgTableJpaSearch<E> {
     long total = count(query, groups, true);
 
     // 3. Les résumés : les groupes de chaque niveau (repliés compris), dans le même ordre que les lignes.
-    List<NgTable.GroupSummary> summaries = groups.isEmpty() ? null : summaries(query, groups);
+    // En défilement continu, seul le premier bloc d'une requête les demande.
+    List<NgTable.GroupSummary> summaries = groups.isEmpty() || !query.wantsGroupSummaries() ? null : summaries(query, groups);
     return new NgTable.Result<>(rows, total, summaries);
   }
 
