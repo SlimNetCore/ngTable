@@ -1,10 +1,21 @@
 import {afterRenderEffect, computed, signal, untracked} from '@angular/core';
 import type {NgTableColumn, NgTableSortChange, SortDirection} from '../ng-table.models';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableQueryState} from './table-query-state';
+import type {TableRender} from './table-render';
+
+/** Ce que `TableSorting` lit de la table et des autres classes de `lib/table/`. */
+export type TableSortingHost<T> = Pick<
+  NgTableComponent<T>,
+  'animateRows' | 'effectiveLabels' | 'multiSort' | 'sortChange' | 'sortsChange' | 'tableWrapElement'
+> & {
+  readonly query: Pick<TableQueryState<T>, 'onQueryStateChanged'>;
+  readonly render: Pick<TableRender<T>, 'tableRows'>;
+};
 
 /** Tri : niveaux de tri, libellés et icônes d'en-tête, animation des lignes triées. */
 export class TableSorting<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableSortingHost<T>) {}
 
   /** Niveaux de tri actifs, par priorité (le premier est le tri principal). Jamais d'entrée sans direction. */
   readonly sortStates = signal<NgTableSortChange[]>([]);

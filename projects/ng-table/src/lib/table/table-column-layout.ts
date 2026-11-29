@@ -4,6 +4,11 @@ import {buildHeaderGroupLevels, headerGroupPath} from '../header-groups';
 import type {NgTableColumn} from '../ng-table.models';
 import {DEFAULT_MIN_COLUMN_WIDTH_PX} from './internals';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableColumnResize} from './table-column-resize';
+import type {TableFiltering} from './table-filtering';
+import type {TableRender} from './table-render';
+import type {TableSorting} from './table-sorting';
+import type {TableTree} from './table-tree';
 
 /** Largeur de la colonne de cases à cocher. */
 const SELECTION_COLUMN_WIDTH_PX = 48;
@@ -12,9 +17,23 @@ const ROW_DRAG_COLUMN_WIDTH_PX = 40;
 
 const DETAIL_TOGGLE_COLUMN_WIDTH_PX = 44;
 
+/** Ce que `TableColumnLayout` lit de la table et des autres classes de `lib/table/`. */
+export type TableColumnLayoutHost<T> = Pick<
+  NgTableComponent<T>,
+  'autoSizeColumns' | 'columnOrder' | 'columnVisibility' | 'columnVisibilityChange' | 'columns' | 'dataMode' | 'destroyRef' |
+  'detailRowTemplate' | 'detailRowToggleButton' | 'groupBy' | 'hostElement' | 'minTableWidthPx' | 'pinColumnsOnMobile' | 'referenceColumn' |
+  'rowDrag' | 'rowSelectionEnabled' | 'tableElement' | 'virtualColumns'
+> & {
+  readonly columnResize: Pick<TableColumnResize<T>, 'fitColumnToContent'>;
+  readonly filtering: Pick<TableFiltering<T>, 'columnFilters' | 'requestFilterPositionUpdate' | 'withDefaultFilterKeys'>;
+  readonly render: Pick<TableRender<T>, 'rowViews' | 'tableRows'>;
+  readonly sorting: Pick<TableSorting<T>, 'sortStates'>;
+  readonly tree: Pick<TableTree<T>, 'treeActive'>;
+};
+
 /** Colonnes affichées : visibilité, ordre, épinglage, largeurs, alignement, fenêtre de colonnes. */
 export class TableColumnLayout<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableColumnLayoutHost<T>) {}
 
   /** Virtualisation horizontale effective (pas en vue mobile, où les colonnes sont déjà réduites). */
   readonly columnVirtualization = computed(() => this.table.virtualColumns() && !this.isMobileView());

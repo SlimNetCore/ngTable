@@ -12,12 +12,32 @@ import {
 } from '../cell-edit';
 import type {NgTableCellEditEvent, NgTableColumn, NgTableFilterOption} from '../ng-table.models';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableColumnLayout} from './table-column-layout';
+import type {TableData} from './table-data';
+import type {TableKeyboard} from './table-keyboard';
+import type {TableLiveUpdates} from './table-live-updates';
+import type {TablePaging} from './table-paging';
+import type {TableRender} from './table-render';
 
 let nextEditorErrorId = 0;
 
+/** Ce que `TableCellEditing` lit de la table et des autres classes de `lib/table/`. */
+export type TableCellEditingHost<T> = Pick<
+  NgTableComponent<T>,
+  'announce' | 'cellEditRejected' | 'cellEdited' | 'columns' | 'dataMode' | 'effectiveLabels' | 'hostElement' | 'injector' | 'tableElement'
+  | 'undoRedoLimit'
+> & {
+  readonly columnLayout: Pick<TableColumnLayout<T>, 'visibleColumns'>;
+  readonly data: Pick<TableData<T>, 'rowKey' | 'syncedStore'>;
+  readonly keyboard: Pick<TableKeyboard<T>, 'focusGridCell' | 'gridActive'>;
+  readonly live: Pick<TableLiveUpdates<T>, 'applyTransactionNow'>;
+  readonly paging: Pick<TablePaging<T>, 'displayedRows'>;
+  readonly render: Pick<TableRender<T>, 'pinnedInfo'>;
+};
+
 /** Édition de cellules : éditeurs, validation, annuler et rétablir. */
 export class TableCellEditing<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableCellEditingHost<T>) {}
 
   /** Une colonne au moins est éditable : les cellules portent leur id de colonne (`data-ngt-col`). */
   readonly hasEditableColumns = computed(() => this.table.columns().some((column) => !!column.editable));

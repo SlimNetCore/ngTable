@@ -10,10 +10,28 @@ import {matchesSearchTerms, searchTerms} from '../filter-matching';
 import type {NgTableColumn} from '../ng-table.models';
 import {defaultRowKey} from './internals';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableColumnLayout} from './table-column-layout';
+import type {TableFiltering} from './table-filtering';
+import type {TableLiveUpdates} from './table-live-updates';
+import type {TableSorting} from './table-sorting';
+import type {TableTree} from './table-tree';
+
+/** Ce que `TableData` lit de la table et des autres classes de `lib/table/`. */
+export type TableDataHost<T> = Pick<
+  NgTableComponent<T>,
+  'advancedFilter' | 'collator' | 'columns' | 'computeWorkerFactory' | 'computing' | 'dataMode' | 'liveUpdatesPaused' | 'loading' |
+  'rowKeyAccessor' | 'rows' | 'showTotals' | 'workerCompute' | 'workerThreshold'
+> & {
+  readonly columnLayout: Pick<TableColumnLayout<T>, 'visibleColumnsUnordered'>;
+  readonly filtering: Pick<TableFiltering<T>, 'columnFilters' | 'globalSearchTerm'>;
+  readonly live: Pick<TableLiveUpdates<T>, 'recordFlashes'>;
+  readonly sorting: Pick<TableSorting<T>, 'sortStates'>;
+  readonly tree: Pick<TableTree<T>, 'treeActive' | 'treeExpansion' | 'treeFilterActive' | 'treeIndex' | 'treeNested'>;
+};
 
 /** Données : magasin de lignes, filtrage et tri (dans la page ou en Web Worker), recherche. */
 export class TableData<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableDataHost<T>) {}
 
   /**
    * Local mode pipeline: rows source -> filtres -> tri (sans pagination).

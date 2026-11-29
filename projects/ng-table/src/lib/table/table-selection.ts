@@ -2,10 +2,28 @@ import {computed, signal} from '@angular/core';
 import {NgTableCheckboxChange} from '../ng-table-checkbox.component';
 import {NgTableSelectionBarContext, ResolvedSelectionAction, resolveSelectionActions} from '../selection-actions';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableColumnLayout} from './table-column-layout';
+import type {TableData} from './table-data';
+import type {TableFocus} from './table-focus';
+import type {TablePaging} from './table-paging';
+import type {TableRemoteBlocks} from './table-remote-blocks';
+
+/** Ce que `TableSelection` lit de la table et des autres classes de `lib/table/`. */
+export type TableSelectionHost<T> = Pick<
+  NgTableComponent<T>,
+  'announce' | 'dataMode' | 'effectiveLabels' | 'hostElement' | 'rowSelectionEnabled' | 'rows' | 'selectedRowKeys' | 'selectionAction' |
+  'selectionActions' | 'selectionBar' | 'selectionBarMaxActions' | 'selectionBarWhen' | 'selectionChange' | 'statusBar'
+> & {
+  readonly columnLayout: Pick<TableColumnLayout<T>, 'visibleColumns'>;
+  readonly data: Pick<TableData<T>, 'dataVersion' | 'filteredSortedRows' | 'rowKey' | 'sourceRows' | 'syncedStore'>;
+  readonly focus: Pick<TableFocus<T>, 'focusFallback'>;
+  readonly paging: Pick<TablePaging<T>, 'displayedRows'>;
+  readonly remote: Pick<TableRemoteBlocks<T>, 'blockMode'>;
+};
 
 /** Sélection de lignes et barre d'actions de sélection. */
 export class TableSelection<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableSelectionHost<T>) {}
 
   /** Etat interne de selection quand `selectedRowKeys` n'est pas fourni. */
   private readonly internalSelectedKeys = signal<ReadonlySet<unknown>>(new Set());

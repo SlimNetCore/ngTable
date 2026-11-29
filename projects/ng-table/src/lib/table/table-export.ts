@@ -3,10 +3,26 @@ import {downloadFile, ExportCell, toCsv, XLSX_MIME} from '../export-writers';
 import type {StyledXlsxCell, StyledXlsxOptions} from '../xlsx-styled';
 import {toExportCell} from './internals';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableColumnLayout} from './table-column-layout';
+import type {TableData} from './table-data';
+import type {TablePaging} from './table-paging';
+import type {TableQueryState} from './table-query-state';
+
+/** Ce que `TableExport` lit de la table et des autres classes de `lib/table/`. */
+export type TableExportHost<T> = Pick<
+  NgTableComponent<T>,
+  'announce' | 'effectiveLabels' | 'exportFilename' | 'exportFormat' | 'exportMode' | 'exportXlsxOptions' | 'exportXlsxStyle' |
+  'hostElement' | 'localExportCompleted' | 'pageIndex' | 'pageSize' | 'remoteExportRequested'
+> & {
+  readonly columnLayout: Pick<TableColumnLayout<T>, 'visibleColumns'>;
+  readonly data: Pick<TableData<T>, 'filteredSortedRows'>;
+  readonly paging: Pick<TablePaging<T>, 'pagingActive'>;
+  readonly query: Pick<TableQueryState<T>, 'buildRemoteQuery'>;
+};
 
 /** Export : dialogue, plage de pages, matrices CSV et Excel. */
 export class TableExport<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableExportHost<T>) {}
 
   readonly exportFromPage = signal(1);
   readonly exportToPage = signal(1);

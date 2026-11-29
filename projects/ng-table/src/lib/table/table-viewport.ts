@@ -2,10 +2,31 @@ import {afterRenderEffect, computed, effect, signal, Signal, untracked} from '@a
 import {computeVariableLayout, HeightIndex, mostCommonHeight, variableScrollTop} from '../row-heights';
 import {computeVirtualLayout, scrollTopForIndex, VirtualLayout, VirtualRange} from '../virtual-window';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableColumnLayout} from './table-column-layout';
+import type {TableData} from './table-data';
+import type {TableFiltering} from './table-filtering';
+import type {TableGrouping} from './table-grouping';
+import type {TablePaging} from './table-paging';
+import type {TableRemoteBlocks} from './table-remote-blocks';
+import type {TableRender} from './table-render';
+
+/** Ce que `TableViewport` lit de la table et des autres classes de `lib/table/`. */
+export type TableViewportHost<T> = Pick<
+  NgTableComponent<T>,
+  'destroyRef' | 'maxHeight' | 'pinnedBottomRows' | 'pinnedTopRows' | 'stickyHeader' | 'tableElement' | 'tableWrapElement' | 'virtualScroll'
+> & {
+  readonly columnLayout: Pick<TableColumnLayout<T>, 'columnVirtualization' | 'scrollLeft' | 'viewportWidth'>;
+  readonly data: Pick<TableData<T>, 'searchCacheTimer'>;
+  readonly filtering: Pick<TableFiltering<T>, 'requestFilterPositionUpdate'>;
+  readonly grouping: Pick<TableGrouping<T>, 'stickyGroupExtras'>;
+  readonly paging: Pick<TablePaging<T>, 'pageItems'>;
+  readonly remote: Pick<TableRemoteBlocks<T>, 'blockCache' | 'blockMode' | 'blockVersion'>;
+  readonly render: Pick<TableRender<T>, 'tableRows' | 'totals'>;
+};
 
 /** Zone de défilement : position, hauteurs mesurées, fenêtre du défilement virtuel. */
 export class TableViewport<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableViewportHost<T>) {}
 
   /** Défilement virtuel effectif : demandé, ou imposé par le modèle par blocs. */
   readonly virtualActive = computed(() => this.table.virtualScroll() || this.table.remote.blockMode());

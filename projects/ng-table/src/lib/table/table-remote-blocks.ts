@@ -5,10 +5,22 @@ import {VirtualRange} from '../virtual-window';
 import {BlockCache, NgTableLoadingRow} from '../block-cache';
 import type {NgTableBlockRequest, NgTableBlockResult} from '../ng-table.models';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableQueryState} from './table-query-state';
+import type {TableViewport} from './table-viewport';
+
+/** Ce que `TableRemoteBlocks` lit de la table et des autres classes de `lib/table/`. */
+export type TableRemoteBlocksHost<T> = Pick<
+  NgTableComponent<T>,
+  'cacheBlockSize' | 'dataMode' | 'maxBlocksInCache' | 'maxConcurrentBlockRequests' | 'prefetchBlocks' | 'remoteBlockError' |
+  'remoteDatasource' | 'tableWrapElement'
+> & {
+  readonly query: Pick<TableQueryState<T>, 'buildRemoteQuery'>;
+  readonly viewport: Pick<TableViewport<T>, 'rowHeight' | 'scrollTop' | 'virtualRange'>;
+};
 
 /** Source distante par blocs : cache, requêtes, lignes en cours de chargement. */
 export class TableRemoteBlocks<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableRemoteBlocksHost<T>) {}
 
   /** Hauteur max. de la zone de défilement : `[maxHeight]`, ou 70vh en défilement virtuel. */
   /** Modèle serveur par blocs actif (mode remote + `[remoteDatasource]`). */

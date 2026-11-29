@@ -13,13 +13,41 @@ import {
 import type {NgTableColumn} from '../ng-table.models';
 import {GROUP_LEVELS_JOIN} from './internals';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableColumnLayout} from './table-column-layout';
+import type {TableColumnMove} from './table-column-move';
+import type {TableData} from './table-data';
+import type {TableFiltering} from './table-filtering';
+import type {TablePaging} from './table-paging';
+import type {TableQueryState} from './table-query-state';
+import type {TableRemoteBlocks} from './table-remote-blocks';
+import type {TableSorting} from './table-sorting';
+import type {TableTree} from './table-tree';
+import type {TableViewport} from './table-viewport';
 
 /** Type de donnée posé en glissant une puce du panneau de regroupement (réordonner les niveaux). */
 const GROUP_LEVEL_DRAG_TYPE = 'application/x-ng-table-group-level';
 
+/** Ce que `TableGrouping` lit de la table et des autres classes de `lib/table/`. */
+export type TableGroupingHost<T> = Pick<
+  NgTableComponent<T>,
+  'announce' | 'collator' | 'columns' | 'dataMode' | 'detailRowTemplate' | 'effectiveLabels' | 'groupBy' | 'groupLevels' | 'groupSummaries'
+  | 'pageIndex' | 'pageSize' | 'rows' | 'stickyGroupHeaders'
+> & {
+  readonly columnLayout: Pick<TableColumnLayout<T>, 'columnsMenuItems'>;
+  readonly columnMove: Pick<TableColumnMove<T>, 'draggingColumnId'>;
+  readonly data: Pick<TableData<T>, 'filteredSortedRows'>;
+  readonly filtering: Pick<TableFiltering<T>, 'resolvedFilterOptions'>;
+  readonly paging: Pick<TablePaging<T>, 'pageItems' | 'pagingActive'>;
+  readonly query: Pick<TableQueryState<T>, 'buildRemoteQuery' | 'emitRemoteQuery' | 'onQueryStateChanged'>;
+  readonly remote: Pick<TableRemoteBlocks<T>, 'blockMode'>;
+  readonly sorting: Pick<TableSorting<T>, 'sortState'>;
+  readonly tree: Pick<TableTree<T>, 'treeActive'>;
+  readonly viewport: Pick<TableViewport<T>, 'virtualRange'>;
+};
+
 /** Regroupement de lignes : niveaux, repli, agrégats, panneau de regroupement, en-têtes de groupe collants. */
 export class TableGrouping<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableGroupingHost<T>) {}
 
   /** Colonne de regroupement effective (mode local, colonne existante), sinon `null`. */
   readonly groupColumn = computed(() => {

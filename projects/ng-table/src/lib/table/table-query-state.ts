@@ -3,10 +3,37 @@ import {sanitizeFilterGroup} from '../advanced-filter';
 import type {NgTableQueryState, NgTableRemoteQuery} from '../ng-table.models';
 import {GLOBAL_SEARCH_KEY, GROUP_LEVELS_JOIN} from './internals';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableData} from './table-data';
+import type {TableFiltering} from './table-filtering';
+import type {TableGrouping} from './table-grouping';
+import type {TablePaging} from './table-paging';
+import type {TableRemoteBlocks} from './table-remote-blocks';
+import type {TableSorting} from './table-sorting';
+
+/** Ce que `TableQueryState` lit de la table et des autres classes de `lib/table/`. */
+export type TableQueryStateHost<T> = Pick<
+  NgTableComponent<T>,
+  'advancedFilter' | 'announce' | 'columns' | 'dataMode' | 'effectiveLabels' | 'filtersChange' | 'globalSearchChange' | 'groupBy' |
+  'groupLevels' | 'multiSort' | 'pageIndex' | 'pageSize' | 'paginator' | 'queryStateChange' | 'quietRepeat' | 'remoteQueryChange' |
+  'sortChange' | 'sortsChange'
+> & {
+  readonly data: Pick<TableData<T>, 'filteredSortedRows'>;
+  readonly filtering: Pick<
+    TableFiltering<T>,
+    'bumpFilterEpoch' | 'columnFilters' | 'globalSearchDraft' | 'globalSearchTerm' | 'setAdvancedFilterSilently' | 'withDefaultFilterKeys'
+  >;
+  readonly grouping: Pick<
+    TableGrouping<T>,
+    'collapsedGroups' | 'groupColumn' | 'groupColumns' | 'groupsCollapsible' | 'lastGroupBy' | 'lastGroupLevels'
+  >;
+  readonly paging: Pick<TablePaging<T>, 'pagingActive'>;
+  readonly remote: Pick<TableRemoteBlocks<T>, 'blockMode' | 'resetBlocks'>;
+  readonly sorting: Pick<TableSorting<T>, 'sortState' | 'sortStates'>;
+};
 
 /** État de requête : lecture, application, émission vers le parent et vers le serveur. */
 export class TableQueryState<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableQueryStateHost<T>) {}
 
   private lastCountAnnounced = '';
 

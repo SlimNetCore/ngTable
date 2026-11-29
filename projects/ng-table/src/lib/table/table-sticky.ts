@@ -1,9 +1,21 @@
 import {afterRenderEffect, computed, signal, untracked} from '@angular/core';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableColumnLayout} from './table-column-layout';
+import type {TableViewport} from './table-viewport';
+
+/** Ce que `TableSticky` lit de la table et des autres classes de `lib/table/`. */
+export type TableStickyHost<T> = Pick<NgTableComponent<T>, 'destroyRef' | 'stickyHeader' | 'tableElement'> & {
+  readonly columnLayout: Pick<
+    TableColumnLayout<T>,
+    'colWidthFor' | 'detailToggleColumnId' | 'displayedColumnIds' | 'hasLeftPinnedColumns' | 'headerGroupLevels' | 'pinnedSides' |
+    'rowDragColumnId' | 'selectionColumnId'
+  >;
+  readonly viewport: Pick<TableViewport<T>, 'virtualActive'>;
+};
 
 /** Colonnes figées et en-têtes collants : côtés, décalages mesurés. */
 export class TableSticky<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableStickyHost<T>) {}
 
   /** En-têtes collants : demandé, ou défilement virtuel (l'en-tête doit rester en vue). */
   readonly headSticky = computed(() => this.table.stickyHeader() || this.table.viewport.virtualActive());

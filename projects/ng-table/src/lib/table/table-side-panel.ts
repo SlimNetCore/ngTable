@@ -1,9 +1,15 @@
 import {signal} from '@angular/core';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableCellEditing} from './table-cell-editing';
+
+/** Ce que `TableSidePanel` lit de la table et des autres classes de `lib/table/`. */
+export type TableSidePanelHost<T> = Pick<NgTableComponent<T>, 'sidePanelOpen' | 'sidePanelPinned'> & {
+  readonly cellEditing: Pick<TableCellEditing<T>, 'editorErrorId'>;
+};
 
 /** Panneau latéral : ouverture, onglets. */
 export class TableSidePanel<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableSidePanelHost<T>) {}
 
   readonly sidePanelTab = signal<'columns' | 'filters'>('columns');
 

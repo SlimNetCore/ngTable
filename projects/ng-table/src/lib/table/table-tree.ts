@@ -3,10 +3,22 @@ import {countActiveConditions} from '../advanced-filter';
 import {buildTreeIndex, flattenNested, TreeIndex} from '../tree-data';
 import {searchTerms} from '../filter-matching';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableData} from './table-data';
+import type {TableFiltering} from './table-filtering';
+
+/** Ce que `TableTree` lit de la table et des autres classes de `lib/table/`. */
+export type TableTreeHost<T> = Pick<
+  NgTableComponent<T>,
+  'advancedFilter' | 'announce' | 'columns' | 'dataMode' | 'effectiveLabels' | 'rows' | 'treeChildren' | 'treeData' | 'treeDefaultExpanded'
+  | 'treeParent' | 'treeToggle'
+> & {
+  readonly data: Pick<TableData<T>, 'rowKey' | 'sourceRows'>;
+  readonly filtering: Pick<TableFiltering<T>, 'columnFilters' | 'globalSearchTerm'>;
+};
 
 /** Données arborescentes : profondeur, repli et dépli des nœuds. */
 export class TableTree<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableTreeHost<T>) {}
 
   readonly treeActive = computed(
     () => this.table.treeData() && this.table.dataMode() === 'local' && (!!this.table.treeChildren() || !!this.table.treeParent()),

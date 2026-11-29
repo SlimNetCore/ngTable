@@ -9,6 +9,19 @@ import {searchTerms} from '../filter-matching';
 import type {NgTableColumn} from '../ng-table.models';
 import {defaultRowKey, isDataItem, TableItem} from './internals';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableAria} from './table-aria';
+import type {TableColumnLayout} from './table-column-layout';
+import type {TableData} from './table-data';
+import type {TableDetail} from './table-detail';
+import type {TableFiltering} from './table-filtering';
+import type {TableGrouping} from './table-grouping';
+import type {TableLiveUpdates} from './table-live-updates';
+import type {TablePaging} from './table-paging';
+import type {TableRemoteBlocks} from './table-remote-blocks';
+import type {TableRowReuse} from './table-row-reuse';
+import type {TableSticky} from './table-sticky';
+import type {TableTree} from './table-tree';
+import type {TableViewport} from './table-viewport';
 
 /** Ligne de l'application (ni en-tête de groupe, ni espacement du défilement virtuel). */
 /** Valeur d'une colonne d'espacement (virtualisation horizontale) : elle n'a rien à afficher. */
@@ -31,9 +44,35 @@ interface RenderCell<T> {
   end: number | null;
 }
 
+/** Ce que `TableRender` lit de la table et des autres classes de `lib/table/`. */
+export type TableRenderHost<T> = Pick<
+  NgTableComponent<T>,
+  'columns' | 'dataMode' | 'detailRowTemplate' | 'detailRowToggleOnRowClick' | 'effectiveLabels' | 'emptyLabel' | 'fillHandle' |
+  'highlightSearch' | 'pinnedBottomRows' | 'pinnedTopRows' | 'rowActivatable' | 'rowClassFn' | 'rowClick' | 'rowContextMenuEnabled' |
+  'rowContextMenuTemplate' | 'rowKeyAccessor' | 'rowTrackBy' | 'rows' | 'showTotals' | 'striped'
+> & {
+  readonly aria: Pick<TableAria<T>, 'renderedRowIndexes'>;
+  readonly columnLayout: Pick<
+    TableColumnLayout<T>,
+    'actionColumn' | 'detailToggleColumnId' | 'displayedColumnIds' | 'isMobileView' | 'renderedColumns' | 'rowDragColumnId' |
+    'selectionColumnId'
+  >;
+  readonly data: Pick<TableData<T>, 'filteredSortedRows' | 'pipeline'>;
+  readonly detail: Pick<TableDetail<T>, 'isUncontrolledDetailMode' | 'toggleDetail'>;
+  readonly filtering: Pick<TableFiltering<T>, 'globalSearchTerm'>;
+  readonly grouping: Pick<TableGrouping<T>, 'formatAggregates' | 'stickyGroupExtras'>;
+  readonly live: Pick<TableLiveUpdates<T>, 'flashClassFn' | 'flashes'>;
+  readonly paging: Pick<TablePaging<T>, 'pageItems'>;
+  readonly remote: Pick<TableRemoteBlocks<T>, 'blockCache' | 'blockMode' | 'blockRowIndex' | 'blockVersion'>;
+  readonly reuse: Pick<TableRowReuse<T>, 'rowReuseActive' | 'rowSlotIndexes' | 'rowSlotOfItem' | 'rowSlots'>;
+  readonly sticky: Pick<TableSticky<T>, 'stickyCells'>;
+  readonly tree: Pick<TableTree<T>, 'treeActive' | 'treeFilterActive'>;
+  readonly viewport: Pick<TableViewport<T>, 'virtualRange'>;
+};
+
 /** Rendu : lignes et cellules à afficher, totaux, mise en forme et surlignage. */
 export class TableRender<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableRenderHost<T>) {}
 
   /** Ligne « paire » des lignes alternées (`[striped]`) : d'après son rang dans la liste, pas dans le document. */
   isAltRow(row: T): boolean {

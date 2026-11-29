@@ -1,10 +1,24 @@
 import {signal} from '@angular/core';
 import {isDataItem, TableItem} from './internals';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableColumnLayout} from './table-column-layout';
+import type {TableData} from './table-data';
+import type {TableRender} from './table-render';
+
+/** Ce que `TableDetail` lit de la table et des autres classes de `lib/table/`. */
+export type TableDetailHost<T> = Pick<
+  NgTableComponent<T>,
+  'announce' | 'detailRowAccordion' | 'detailRowCanExpand' | 'detailRowTemplate' | 'detailRowWhen' | 'detailToggle' | 'effectiveLabels' |
+  'expandedRowKeys'
+> & {
+  readonly columnLayout: Pick<TableColumnLayout<T>, 'displayedColumnIds'>;
+  readonly data: Pick<TableData<T>, 'rowKey'>;
+  readonly render: Pick<TableRender<T>, 'pinnedInfo'>;
+};
 
 /** Ligne détail : dépli, repli, accordéon. */
 export class TableDetail<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableDetailHost<T>) {}
 
   /** Uncontrolled expansion state (row keys currently expanded). */
   private readonly internalExpandedKeys = signal<ReadonlySet<unknown>>(new Set());

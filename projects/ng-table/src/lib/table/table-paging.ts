@@ -2,10 +2,28 @@ import {computed, effect, Signal} from '@angular/core';
 import {NgTablePageEvent} from '../ng-table-paginator.component';
 import {NgTableGroupRow, remoteGroupedPage, withGroupHeaders} from '../row-grouping';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableData} from './table-data';
+import type {TableGrouping} from './table-grouping';
+import type {TableQueryState} from './table-query-state';
+import type {TableRemoteBlocks} from './table-remote-blocks';
+import type {TableViewport} from './table-viewport';
+
+/** Ce que `TablePaging` lit de la table et des autres classes de `lib/table/`. */
+export type TablePagingHost<T> = Pick<
+  NgTableComponent<T>,
+  'dataMode' | 'filteredCountChange' | 'groupSummaries' | 'pageIndex' | 'pageSize' | 'pageTrackingEnabled' | 'paginator' | 'rows' |
+  'totalCount'
+> & {
+  readonly data: Pick<TableData<T>, 'filteredSortedRows'>;
+  readonly grouping: Pick<TableGrouping<T>, 'collapsedGroups' | 'groupColumn' | 'groupUnits'>;
+  readonly query: Pick<TableQueryState<T>, 'buildRemoteQuery' | 'emitRemoteQuery'>;
+  readonly remote: Pick<TableRemoteBlocks<T>, 'blockCache' | 'blockMode' | 'blockVersion'>;
+  readonly viewport: Pick<TableViewport<T>, 'virtualRange'>;
+};
 
 /** Pagination : lignes de la page courante. */
 export class TablePaging<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TablePagingHost<T>) {}
 
   /** Pagination active : suivie par le parent (`pageTrackingEnabled`) ou paginateur intégré. */
   readonly pagingActive = computed(() => this.table.pageTrackingEnabled() || this.table.paginator());

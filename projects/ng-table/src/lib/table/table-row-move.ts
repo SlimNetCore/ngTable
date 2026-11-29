@@ -2,10 +2,22 @@ import {signal} from '@angular/core';
 import {dropPositionFor, moveRow, RowDropPosition} from '../row-drag';
 import {isDataItem} from './internals';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableData} from './table-data';
+import type {TableFocus} from './table-focus';
+import type {TablePaging} from './table-paging';
+import type {TableRender} from './table-render';
+
+/** Ce que `TableRowMove` lit de la table et des autres classes de `lib/table/`. */
+export type TableRowMoveHost<T> = Pick<NgTableComponent<T>, 'announce' | 'effectiveLabels' | 'hostElement' | 'rowMoved'> & {
+  readonly data: Pick<TableData<T>, 'rowKey' | 'syncedStore'>;
+  readonly focus: Pick<TableFocus<T>, 'refocusAfterRender'>;
+  readonly paging: Pick<TablePaging<T>, 'displayedRows'>;
+  readonly render: Pick<TableRender<T>, 'pinInfo' | 'pinnedInfo' | 'tableRows'>;
+};
 
 /** Déplacement de lignes : glisser-déposer et clavier. */
 export class TableRowMove<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableRowMoveHost<T>) {}
 
   /** Ligne en cours de déplacement, et endroit où elle serait déposée. */
   private readonly draggingRow = signal<{ key: unknown } | null>(null);

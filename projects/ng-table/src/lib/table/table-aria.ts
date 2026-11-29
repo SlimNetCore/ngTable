@@ -2,10 +2,26 @@ import {computed} from '@angular/core';
 import {NgTableGroupRow} from '../row-grouping';
 import {isDataItem} from './internals';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableColumnLayout} from './table-column-layout';
+import type {TableGrouping} from './table-grouping';
+import type {TablePaging} from './table-paging';
+import type {TableRemoteBlocks} from './table-remote-blocks';
+import type {TableRender} from './table-render';
+import type {TableViewport} from './table-viewport';
+
+/** Ce que `TableAria` lit de la table et des autres classes de `lib/table/`. */
+export type TableAriaHost<T> = Pick<NgTableComponent<T>, 'rangeSelection' | 'striped'> & {
+  readonly columnLayout: Pick<TableColumnLayout<T>, 'ariaColIndex' | 'columnVirtualization' | 'displayedColumnIds' | 'headerGroupLevels'>;
+  readonly grouping: Pick<TableGrouping<T>, 'groupUnits'>;
+  readonly paging: Pick<TablePaging<T>, 'pageItems'>;
+  readonly remote: Pick<TableRemoteBlocks<T>, 'blockMode'>;
+  readonly render: Pick<TableRender<T>, 'bodyRows' | 'pinnedInfo' | 'tableRows' | 'totals'>;
+  readonly viewport: Pick<TableViewport<T>, 'virtualActive' | 'virtualCount' | 'virtualRange'>;
+};
 
 /** Rangs ARIA des lignes et des colonnes. */
 export class TableAria<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableAriaHost<T>) {}
 
   /** Lignes d'en-têtes : un niveau par regroupement de colonnes, plus la ligne des colonnes. */
   readonly headerRowCount = computed(() => this.table.columnLayout.headerGroupLevels().length + 1);

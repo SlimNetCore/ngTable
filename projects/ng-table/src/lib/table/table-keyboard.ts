@@ -13,10 +13,44 @@ import {
 import {NgTableGroupRow} from '../row-grouping';
 import {isDataItem} from './internals';
 import type {NgTableComponent} from '../ng-table.component';
+import type {TableAria} from './table-aria';
+import type {TableCellEditing} from './table-cell-editing';
+import type {TableColumnLayout} from './table-column-layout';
+import type {TableContextMenu} from './table-context-menu';
+import type {TableData} from './table-data';
+import type {TableGrouping} from './table-grouping';
+import type {TableRangeSelection} from './table-range-selection';
+import type {TableRender} from './table-render';
+import type {TableRowReuse} from './table-row-reuse';
+import type {TableSelection} from './table-selection';
+import type {TableTree} from './table-tree';
+import type {TableViewport} from './table-viewport';
+
+/** Ce que `TableKeyboard` lit de la table et des autres classes de `lib/table/`. */
+export type TableKeyboardHost<T> = Pick<
+  NgTableComponent<T>,
+  'announce' | 'cellNavigation' | 'injector' | 'rangeSelection' | 'rowSelectionEnabled' | 'tableElement'
+> & {
+  readonly aria: Pick<TableAria<T>, 'headerRowCount'>;
+  readonly cellEditing: Pick<TableCellEditing<T>, 'columnOfCell' | 'hasEditableColumns' | 'redo' | 'startEdit' | 'undo'>;
+  readonly columnLayout: Pick<TableColumnLayout<T>, 'displayedColumnIds' | 'visibleColumns'>;
+  readonly data: Pick<TableData<T>, 'rowKey'>;
+  readonly grouping: Pick<TableGrouping<T>, 'groupsCollapsible' | 'rowsExpandable' | 'stickyGroupExtras' | 'toggleGroup'>;
+  readonly range: Pick<TableRangeSelection<T>, 'moveRangeWithKeyboard'>;
+  readonly render: Pick<TableRender<T>, 'onRowClick' | 'tableRows'>;
+  readonly reuse: Pick<TableRowReuse<T>, 'rowReuseActive' | 'rowSlotJumps'>;
+  readonly rowMenu: Pick<TableContextMenu<T>, 'openRowContextMenuFromKeyboard'>;
+  readonly selection: Pick<TableSelection<T>, 'commitSelection' | 'selectedKeysSet'>;
+  readonly tree: Pick<TableTree<T>, 'setTreeExpanded' | 'treeActive'>;
+  readonly viewport: Pick<
+    TableViewport<T>,
+    'rowHeight' | 'scrollToIndex' | 'viewportHeight' | 'virtualActive' | 'virtualCount' | 'virtualRange'
+  >;
+};
 
 /** Navigation au clavier dans la grille : cellule active, tabindex itinérant, sauts dans la liste virtuelle. */
 export class TableKeyboard<T> {
-  constructor(private readonly table: NgTableComponent<T>) {}
+  constructor(private readonly table: TableKeyboardHost<T>) {}
 
   private tabStopRows = new WeakSet<Element>();
   private tabStopColumns: unknown = null;

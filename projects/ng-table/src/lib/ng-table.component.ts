@@ -751,97 +751,97 @@ export class NgTableComponent<T = any> implements OnDestroy {
   readonly hostElement = inject<ElementRef<HTMLElement>>(ElementRef);
 
   /** Colonnes affichées : visibilité, ordre, épinglage, largeurs, alignement, fenêtre de colonnes. @internal */
-  readonly columnLayout = new TableColumnLayout<T>(this);
+  readonly columnLayout: TableColumnLayout<T> = new TableColumnLayout<T>(this);
 
   /** Tri : niveaux de tri, libellés et icônes d'en-tête, animation des lignes triées. @internal */
-  readonly sorting = new TableSorting<T>(this);
+  readonly sorting: TableSorting<T> = new TableSorting<T>(this);
 
   /** Filtres de colonne, recherche globale et filtre avancé. @internal */
-  readonly filtering = new TableFiltering<T>(this);
+  readonly filtering: TableFiltering<T> = new TableFiltering<T>(this);
 
   /** Données : magasin de lignes, filtrage et tri (dans la page ou en Web Worker), recherche. @internal */
-  readonly data = new TableData<T>(this);
+  readonly data: TableData<T> = new TableData<T>(this);
 
   /** Données arborescentes : profondeur, repli et dépli des nœuds. @internal */
-  readonly tree = new TableTree<T>(this);
+  readonly tree: TableTree<T> = new TableTree<T>(this);
 
   /** Regroupement de lignes : niveaux, repli, agrégats, panneau de regroupement, en-têtes de groupe collants. @internal */
-  readonly grouping = new TableGrouping<T>(this);
+  readonly grouping: TableGrouping<T> = new TableGrouping<T>(this);
 
   /** Pagination : lignes de la page courante. @internal */
-  readonly paging = new TablePaging<T>(this);
+  readonly paging: TablePaging<T> = new TablePaging<T>(this);
 
   /** Source distante par blocs : cache, requêtes, lignes en cours de chargement. @internal */
-  readonly remote = new TableRemoteBlocks<T>(this);
+  readonly remote: TableRemoteBlocks<T> = new TableRemoteBlocks<T>(this);
 
   /** Zone de défilement : position, hauteurs mesurées, fenêtre du défilement virtuel. @internal */
-  readonly viewport = new TableViewport<T>(this);
+  readonly viewport: TableViewport<T> = new TableViewport<T>(this);
 
   /** Repères de la barre de défilement et navigation de repère en repère. @internal */
-  readonly markers = new TableScrollMarkers<T>(this);
+  readonly markers: TableScrollMarkers<T> = new TableScrollMarkers<T>(this);
 
   /** Conservation du focus quand l'élément focalisé disparaît ou est rendu à nouveau. @internal */
-  readonly focus = new TableFocus<T>(this);
+  readonly focus: TableFocus<T> = new TableFocus<T>(this);
 
   /** Réutilisation des lignes rendues pendant le défilement virtuel. @internal */
-  readonly reuse = new TableRowReuse<T>(this);
+  readonly reuse: TableRowReuse<T> = new TableRowReuse<T>(this);
 
   /** Rangs ARIA des lignes et des colonnes. @internal */
-  readonly aria = new TableAria<T>(this);
+  readonly aria: TableAria<T> = new TableAria<T>(this);
 
   /** Rendu : lignes et cellules à afficher, totaux, mise en forme et surlignage. @internal */
-  readonly render = new TableRender<T>(this);
+  readonly render: TableRender<T> = new TableRender<T>(this);
 
   /** Colonnes figées et en-têtes collants : côtés, décalages mesurés. @internal */
-  readonly sticky = new TableSticky<T>(this);
+  readonly sticky: TableSticky<T> = new TableSticky<T>(this);
 
   /** Barre d'état : décomptes et statistiques de la plage sélectionnée. @internal */
-  readonly status = new TableStatusBar<T>(this);
+  readonly status: TableStatusBar<T> = new TableStatusBar<T>(this);
 
   /** Navigation au clavier dans la grille : cellule active, tabindex itinérant, sauts dans la liste virtuelle. @internal */
-  readonly keyboard = new TableKeyboard<T>(this);
+  readonly keyboard: TableKeyboard<T> = new TableKeyboard<T>(this);
 
   /** Édition de cellules : éditeurs, validation, annuler et rétablir. @internal */
-  readonly cellEditing = new TableCellEditing<T>(this);
+  readonly cellEditing: TableCellEditing<T> = new TableCellEditing<T>(this);
 
   /** Panneau latéral : ouverture, onglets. @internal */
-  readonly panel = new TableSidePanel<T>(this);
+  readonly panel: TableSidePanel<T> = new TableSidePanel<T>(this);
 
   /** Sélection d'une plage de cellules : souris, clavier, copier, coller, poignée de recopie. @internal */
-  readonly range = new TableRangeSelection<T>(this);
+  readonly range: TableRangeSelection<T> = new TableRangeSelection<T>(this);
 
   /** Déplacement de lignes : glisser-déposer et clavier. @internal */
-  readonly rowMove = new TableRowMove<T>(this);
+  readonly rowMove: TableRowMove<T> = new TableRowMove<T>(this);
 
   /** Sélection de lignes et barre d'actions de sélection. @internal */
-  readonly selection = new TableSelection<T>(this);
+  readonly selection: TableSelection<T> = new TableSelection<T>(this);
 
   /** Ligne détail : dépli, repli, accordéon. @internal */
-  readonly detail = new TableDetail<T>(this);
+  readonly detail: TableDetail<T> = new TableDetail<T>(this);
 
   /** Vues enregistrées : création, application, import et export. @internal */
-  readonly views = new TableViews<T>(this);
+  readonly views: TableViews<T> = new TableViews<T>(this);
 
   /** État de requête : lecture, application, émission vers le parent et vers le serveur. @internal */
-  readonly query = new TableQueryState<T>(this);
+  readonly query: TableQueryState<T> = new TableQueryState<T>(this);
 
   /** Mises à jour en direct : transactions, file d'attente, surbrillance des cellules modifiées. @internal */
-  readonly live = new TableLiveUpdates<T>(this);
+  readonly live: TableLiveUpdates<T> = new TableLiveUpdates<T>(this);
 
   /** Export : dialogue, plage de pages, matrices CSV et Excel. @internal */
-  readonly exporting = new TableExport<T>(this);
+  readonly exporting: TableExport<T> = new TableExport<T>(this);
 
   /** Déplacement de colonnes : glisser-déposer et clavier. @internal */
-  readonly columnMove = new TableColumnMove<T>(this);
+  readonly columnMove: TableColumnMove<T> = new TableColumnMove<T>(this);
 
   /** Redimensionnement de colonnes : souris, clavier, ajustement au contenu. @internal */
-  readonly columnResize = new TableColumnResize<T>(this);
+  readonly columnResize: TableColumnResize<T> = new TableColumnResize<T>(this);
 
   /** Menu contextuel de ligne. @internal */
-  readonly rowMenu = new TableContextMenu<T>(this);
+  readonly rowMenu: TableContextMenu<T> = new TableContextMenu<T>(this);
 
   /** Copie de la valeur d'une cellule. @internal */
-  readonly cellCopy = new TableCellCopy<T>(this);
+  readonly cellCopy: TableCellCopy<T> = new TableCellCopy<T>(this);
 
   /** Vues enregistrées. */
   readonly viewsList = this.views.viewsList;
