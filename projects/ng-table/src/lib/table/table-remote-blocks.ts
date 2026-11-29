@@ -19,7 +19,7 @@ export type TableRemoteBlocksHost<T> = Pick<
 > & {
   readonly grouping: Pick<TableGrouping<T>, 'collapsedGroups' | 'groupColumns'>;
   readonly query: Pick<TableQueryState<T>, 'buildRemoteQuery'>;
-  readonly viewport: Pick<TableViewport<T>, 'rowHeight' | 'scrollTop' | 'virtualRange'>;
+  readonly viewport: Pick<TableViewport<T>, 'jumpToScrollTop' | 'rowHeight' | 'virtualRange'>;
 };
 
 /** Source distante par blocs : cache, requêtes, lignes en cours de chargement. */
@@ -168,7 +168,7 @@ export class TableRemoteBlocks<T> {
       if (wrap) {
         wrap.scrollTop = 0;
       }
-      this.table.viewport.scrollTop.set(0);
+      this.table.viewport.jumpToScrollTop(0);
     }
     this.blockVersion.update((version) => version + 1);
   }

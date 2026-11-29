@@ -1223,6 +1223,7 @@ export class NgTableComponent<T = any> implements OnDestroy {
     this.viewport.measureAfterRender();
     this.sorting.animateAfterRender();
     this.viewport.observeRowHeights();
+    this.viewport.trackScrollGestures();
     this.filtering.followAdvancedFilter();
     this.live.flushOnResume();
     this.focus.restoreLostFocus();

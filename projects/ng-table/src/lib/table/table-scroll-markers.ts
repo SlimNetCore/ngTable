@@ -25,7 +25,7 @@ export type TableScrollMarkersHost<T> = Pick<
   readonly selection: Pick<TableSelection<T>, 'selectedKeysSet'>;
   readonly viewport: Pick<
     TableViewport<T>,
-    'footerHeight' | 'headerHeight' | 'rowHeight' | 'rowHeights' | 'rowHeightsVersion' | 'scrollTop' | 'viewportHeight'
+    'footerHeight' | 'headerHeight' | 'jumpToScrollTop' | 'rowHeight' | 'rowHeights' | 'rowHeightsVersion' | 'scrollTop' | 'viewportHeight'
   >;
 };
 
@@ -136,7 +136,7 @@ export class TableScrollMarkers<T> {
     }
     const top = scrollTopForMarker(mark.position, wrap.scrollHeight, wrap.clientHeight, this.table.viewport.rowHeight());
     wrap.scrollTop = top;
-    this.table.viewport.scrollTop.set(top);
+    this.table.viewport.jumpToScrollTop(top);
     this.locatedItem.set(this.table.paging.pageItems()[mark.index] ?? null);
     if (this.locatedTimer !== null) {
       clearTimeout(this.locatedTimer);

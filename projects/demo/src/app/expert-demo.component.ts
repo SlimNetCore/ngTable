@@ -194,6 +194,7 @@ type CellTemplate = NgTableColumn<Commande>['cellTemplate'];
           [referenceColumnSelectable]="true"
           (remoteExportRequested)="exportOnServer($event)"
           [detailRowTemplate]="detailTpl"
+          [detailRowAccordion]="true"
           (remoteQueryChange)="load($event)"
           (queryStateChange)="queryState.set($event)"
           (sortsChange)="log('sortsChange', $event)"

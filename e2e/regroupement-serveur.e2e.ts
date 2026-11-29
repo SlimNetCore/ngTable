@@ -188,7 +188,7 @@ test('défilement continu : la hauteur à faire défiler suit les groupes repli�
   await expect.poll(scrollHeight).toBe(grouped - childCount * rowHeight);
 });
 
-test('défilement continu, petit groupe : déplier le détail de toutes ses lignes ne fait rien disparaître', async ({page}) => {
+test('défilement continu, petit groupe : déplier le détail de chaque ligne tour à tour ne fait rien disparaître', async ({page}) => {
   await open(page);
   await page.getByRole('radio', {name: /Défilement continu/}).click();
   await page.getByRole('switch', {name: /Regroupement/}).click();
@@ -201,29 +201,80 @@ test('défilement continu, petit groupe : déplier le détail de toutes ses lign
   await expect(groups(page)).toHaveCount(1);
   const wrap = page.locator('ng-table .table-wrap').first();
   const rowHeight = await rows.first().evaluate((row) => row.getBoundingClientRect().height);
+  const head = await page.locator('ng-table thead').first().evaluate((element) => element.getBoundingClientRect().height);
+  const detail = page.locator('ng-table tr.detail-row-container:not(.detail-row-collapsed)');
 
-  // Les deux lignes dépliées : la majorité des lignes rendues porte alors un détail. La hauteur d'une ligne
-  // ordinaire doit rester l'estimation, sinon toute la liste se décale et les lignes sortent de la zone rendue.
-  let details = 0;
+  // Un détail à la fois : déplier la ligne suivante replie la précédente. À chaque fois, l'en-tête de groupe et
+  // les deux lignes restent là, et la hauteur à faire défiler vaut exactement en-tête, lignes et fiche ouverte.
   for (let index = 0; index < 2; index++) {
     const toggle = rows.nth(index).locator('button.ngt-detail-toggle');
     await toggle.scrollIntoViewIfNeeded();
     await toggle.click();
-    const detail = page.locator('ng-table tr.detail-row-container:not(.detail-row-collapsed)').nth(index);
+    await expect(detail).toHaveCount(1);
     await expect(detail.locator('app-commande-fiche')).toBeVisible();
-    details += await detail.evaluate((row) => row.getBoundingClientRect().height);
+    await expect(rows.nth(index)).toHaveClass(/row-expanded/);
+    const detailHeight = await detail.evaluate((row) => row.getBoundingClientRect().height);
+    await expect(rows).toHaveCount(2);
+    await expect(groups(page)).toHaveCount(1);
+    await expect(page.locator('ng-table tr.loading-row')).toHaveCount(0);
+    await expect.poll(() => wrap.evaluate((element) => element.scrollHeight)).toBeLessThanOrEqual(head + 3 * rowHeight + detailHeight + 4);
+    expect(await wrap.evaluate((element) => element.scrollHeight)).toBeGreaterThanOrEqual(head + 3 * rowHeight + detailHeight - 4);
   }
-  await expect(rows).toHaveCount(2);
-  await expect(groups(page)).toHaveCount(1);
-  await expect(page.locator('ng-table tr.loading-row')).toHaveCount(0);
-  // Un en-tête de groupe, deux lignes, leurs deux fiches : rien de plus, rien de moins.
-  const head = await page.locator('ng-table thead').first().evaluate((element) => element.getBoundingClientRect().height);
-  await expect.poll(() => wrap.evaluate((element) => element.scrollHeight)).toBeLessThanOrEqual(head + 3 * rowHeight + details + 4);
-  expect(await wrap.evaluate((element) => element.scrollHeight)).toBeGreaterThanOrEqual(head + 3 * rowHeight + details - 4);
   // Du haut en bas de la liste, les lignes restent là.
   await wrap.evaluate((element) => (element.scrollTop = 0));
   await expect(rows.first()).toBeVisible();
   await wrap.evaluate((element) => (element.scrollTop = element.scrollHeight));
   await expect(rows).toHaveCount(2);
-  await expect(page.locator('ng-table tr.detail-row-container:not(.detail-row-collapsed) app-commande-fiche').last()).toBeVisible();
+  await expect(detail.locator('app-commande-fiche')).toBeVisible();
+});
+
+test('un million de lignes en défilement continu : la molette suit au pixel, un détail déplié se parcourt en entier', async ({page}) => {
+  await open(page);
+  await page.getByRole('radio', {name: '1 000 000'}).click();
+  await page.getByRole('radio', {name: /Défilement continu/}).click();
+  const wrap = page.locator('ng-table .table-wrap').first();
+  const rows = page.locator('ng-table .table-wrap > table > tbody > tr.data-row');
+  await expect(page.locator('ng-table table').first()).toHaveAttribute('aria-rowcount', '1000001');
+  await wrap.evaluate((element) => element.scrollIntoView({block: 'start'}));
+
+  // La barre est comprimée (la liste ferait 48 000 000 px) : la tirer au milieu mène au milieu de la liste.
+  await wrap.evaluate((element) => (element.scrollTop = (element.scrollHeight - element.clientHeight) / 2));
+  await expect(rows.first()).toContainText(/CMD-0(49|50)\d{4}/);
+  await expect(page.locator('ng-table tr.loading-row')).toHaveCount(0);
+
+  // Une fiche dépliée, puis la molette : la fiche monte d'autant de pixels que la molette en demande, et il faut
+  // défiler toute sa hauteur pour la passer. Avant, 100 px de molette en sautaient 320, et la fiche comptait pour 48.
+  const box = (await wrap.boundingBox())!;
+  const target = rows.nth(await rows.evaluateAll((list, top) => list.findIndex((row) => row.getBoundingClientRect().top > top + 60), box.y));
+  const reference = (await target.locator('td.cdk-column-reference').textContent())!.trim();
+  await target.locator('button.ngt-detail-toggle').click();
+  const detail = page.locator('ng-table tr.detail-row-container:not(.detail-row-collapsed)');
+  await expect(detail.locator('app-commande-fiche')).toBeVisible();
+  const detailHeight = (await detail.boundingBox())!.height;
+  const detailTop = async () => (await detail.boundingBox())!.y;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  let before = await detailTop();
+  for (let step = 0; step < 3; step++) {
+    await page.mouse.wheel(0, 200);
+    await expect.poll(detailTop).toBeLessThan(before - 190);
+    expect(await detailTop(), `pas ${step + 1}`).toBeGreaterThan(before - 210);
+    before = await detailTop();
+  }
+  // 600 px défilés sur une fiche de plus de 800 : sa ligne est toujours la ligne ouverte, la fiche est encore à l'écran.
+  expect(detailHeight).toBeGreaterThan(700);
+  await expect(page.locator('ng-table tr.data-row.row-expanded td.cdk-column-reference')).toHaveText(reference);
+  await expect(detail.locator('app-commande-fiche')).toBeVisible();
+
+  // Un détail à la fois : en déplier un autre replie le premier.
+  await rows.last().locator('button.ngt-detail-toggle').click();
+  await expect(detail).toHaveCount(1);
+  await expect(page.locator('ng-table tr.data-row.row-expanded td.cdk-column-reference')).not.toHaveText(reference);
+
+  // Les deux bouts de la barre restent les deux bouts de la liste, dernière ligne entière.
+  await wrap.evaluate((element) => (element.scrollTop = element.scrollHeight));
+  await expect(rows.last()).toContainText('CMD-1000000');
+  const [lastBox, wrapBox] = [await rows.last().boundingBox(), await wrap.boundingBox()];
+  expect(lastBox!.y + lastBox!.height).toBeLessThanOrEqual(wrapBox!.y + wrapBox!.height + 2);
+  await wrap.evaluate((element) => (element.scrollTop = 0));
+  await expect(rows.first()).toContainText('CMD-0000001');
 });
