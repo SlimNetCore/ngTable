@@ -68,11 +68,23 @@ export class TableCellEditing<T> {
   }
 
   editorKind(column: NgTableColumn<T>): NgTableEditorKind {
-    return editorKindFor(column);
+    const kind = editorKindFor(column);
+    // Liste déduite d'un filtre à choix dont les options ne sont pas connues (chargées à la demande) : une liste
+    // vide ne laisserait qu'effacer la valeur. On saisit alors du texte. Une liste demandée par `editor` reste une liste.
+    return kind === 'select' && !column.editor && this.editorOptions(column).length === 0 ? 'text' : kind;
   }
 
   editorOptions(column: NgTableColumn<T>): NgTableFilterOption[] {
     return column.editorOptions ?? column.filter?.options ?? [];
+  }
+
+  /**
+   * Valeur en cours quand elle ne figure pas parmi les options de la liste : elle est proposée quand même, sinon la
+   * liste s'ouvrirait sur « — » et valider effacerait la cellule.
+   */
+  draftOutsideOptions(column: NgTableColumn<T>): string | null {
+    const draft = this.editing()?.draft;
+    return draft && !this.editorOptions(column).some((option) => `${option.value}` === draft) ? draft : null;
   }
 
   isEditing(row: T, column: NgTableColumn<T>): boolean {

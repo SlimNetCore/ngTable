@@ -238,8 +238,13 @@ export class NgTableMenuTriggerDirective {
     this.updatePosition();
     this.listen(panel);
     this.follow();
-    // Un `<div ngt-menu-item>` n'est pas focusable de lui-même.
+    // Un `<div ngt-menu-item>` n'est pas focusable de lui-même. Dans un panneau `menu`, chaque commande est un
+    // `menuitem` : un `menu` qui ne contient que des boutons est annoncé vide par un lecteur d'écran.
+    const asMenu = menu.panelRole() === 'menu';
     panel.querySelectorAll<HTMLElement>(ITEM_SELECTOR).forEach((item) => {
+      if (asMenu && !item.hasAttribute('role')) {
+        item.setAttribute('role', 'menuitem');
+      }
       if (!item.hasAttribute('tabindex') && !['BUTTON', 'A', 'INPUT'].includes(item.tagName)) {
         item.setAttribute('tabindex', '-1');
       }

@@ -409,7 +409,7 @@ filteredTotal = signal(0);   // total APRÈS filtres : seul ng-table le connaît
       return columns;
     }
     const editable: Record<string, Partial<NgTableColumn<Commande>>> = {
-      client: {editable: true, valueSetter: (c, v) => ({...c, client: `${v}`})},
+      client: {editable: true, editor: 'text', valueSetter: (c, v) => ({...c, client: `${v}`})},
       statut: {editable: true, editor: 'select', valueSetter: (c, v) => ({...c, statut: v as Commande['statut']})},
       montant: {
         editable: true,

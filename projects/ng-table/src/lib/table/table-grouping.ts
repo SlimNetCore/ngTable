@@ -282,10 +282,16 @@ export class TableGrouping<T> {
       return;
     }
     const next = new Set(this.collapsedGroups());
-    if (!next.delete(group.key)) {
+    const collapsed = !next.delete(group.key);
+    if (collapsed) {
       next.add(group.key);
     }
     this.setCollapsedGroups(next);
+    // Le focus reste sur la cellule : sans annonce, un lecteur d'écran ne dit rien du changement d'état.
+    const labels = this.table.effectiveLabels();
+    const header = (group.column ?? this.groupColumn())?.header;
+    const name = [header, this.groupValueLabel(group)].filter((part) => part !== undefined && part !== null && `${part}` !== '').join(' : ');
+    this.table.announce([(collapsed ? labels.announceGroupCollapsed : labels.announceGroupExpanded).replace('{group}', name)]);
   }
 
   /** Voir `NgTableComponent.collapseAllGroups`. */

@@ -70,7 +70,8 @@ export class TableContextMenu<T> {
     if (trigger.menuOpen) {
       trigger.closeMenu();
     }
-    requestAnimationFrame(() => trigger.openMenu());
+    // Ouvert au clavier : le focus va sur la première commande, qu'un lecteur d'écran lit aussitôt (motif « menu »).
+    requestAnimationFrame(() => trigger.openMenu(true));
   }
 
   private contextMenuReturnFocus: HTMLElement | null = null;

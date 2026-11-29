@@ -438,7 +438,7 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
             Un texte demande un rapport d'au moins 4,5 pour 1 avec son fond ; un contour de champ ou un indicateur de focus,
             3 pour 1. Calculé sur les valeurs en cours du thème {{ mode() === 'dark' ? 'sombre' : 'clair' }}.
           </p>
-          <table class="checks">
+          <div aria-label="Contrastes du thème" role="region" style="overflow-x: auto; max-width: 100%" tabindex="0"><table class="checks">
             <thead>
               <tr><th scope="col">Ce qui est contrôlé</th><th scope="col">Rapport</th><th scope="col">Seuil</th><th scope="col">Verdict</th><th scope="col">Échantillon</th></tr>
             </thead>
@@ -468,7 +468,7 @@ const tokenByName = new Map(NG_TABLE_TOKENS.map((token) => [token.name, token]))
                 </tr>
               }
             </tbody>
-          </table>
+          </table></div>
           <p aria-live="polite" class="status">{{ failingCount() === 0 ? 'Tous les contrastes contrôlés sont conformes.' : failingCount() + ' contraste(s) insuffisant(s).' }}</p>
         </div>
 

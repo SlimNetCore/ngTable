@@ -261,6 +261,9 @@ export interface NgTableLabels {
   /** Annonce après un changement de page fait au clavier depuis la grille ; `{page}` et `{total}`. */
   announcePageChanged: string;
   announceAllExpanded: string;
+  /** Annoncé quand un groupe de lignes est replié ou déplié. `{group}` : son nom (« Statut : Livrée »). */
+  announceGroupCollapsed: string;
+  announceGroupExpanded: string;
   /** Textes de `<ng-table-pivot>` (son entrée `[labels]` reste prioritaire). */
   pivotFields: string;
   pivotRows: string;
@@ -468,6 +471,8 @@ export const NG_TABLE_DEFAULT_LABELS: NgTableLabels = {
   announceAllCollapsed: 'Tout est replié',
   announcePageChanged: 'Page {page} sur {total}',
   announceAllExpanded: 'Tout est déplié',
+  announceGroupCollapsed: 'Groupe {group} replié',
+  announceGroupExpanded: 'Groupe {group} déplié',
   pivotFields: 'Champs',
   pivotRows: 'Lignes',
   pivotColumns: 'Colonnes',
@@ -681,6 +686,8 @@ export const NG_TABLE_LABELS_EN: NgTableLabels = {
   announceAllCollapsed: 'All collapsed',
   announcePageChanged: 'Page {page} of {total}',
   announceAllExpanded: 'All expanded',
+  announceGroupCollapsed: 'Group {group} collapsed',
+  announceGroupExpanded: 'Group {group} expanded',
   pivotFields: 'Fields',
   pivotRows: 'Rows',
   pivotColumns: 'Columns',

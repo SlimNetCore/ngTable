@@ -128,3 +128,9 @@ body {
 .row-urgent td.cdk-cell:first-child {
   box-shadow: inset 3px 0 0 #c98a00;
 }
+
+/* Écran étroit ou fort zoom : les groupes de boutons passent à la ligne au lieu d'élargir la page (WCAG 1.4.10). */
+.mat-button-toggle-group {
+  flex-wrap: wrap;
+  max-width: 100%;
+}

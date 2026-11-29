@@ -52,6 +52,8 @@ describe('menu', () => {
     expect(panel()?.getAttribute('role')).toBe('menu');
     expect(panel()?.classList.contains('mon-menu')).toBe(true);
     expect(items()).toHaveLength(4);
+    // Dans un panneau `menu`, chaque commande est un `menuitem` : sinon le menu est annoncé vide.
+    expect(items().map((item) => item.getAttribute('role'))).toEqual(['menuitem', 'menuitem', 'menuitem', 'menuitem']);
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     expect(host.events).toEqual(['opened']);
 

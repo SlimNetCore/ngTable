@@ -246,6 +246,21 @@ describe('NgTableComponent : édition et plages de cellules', () => {
       expect(component.displayedRows()[0].montant).toBe(300);
     });
 
+    it('filtre à choix sans options connues : on saisit du texte ; avec des options, la valeur hors liste reste proposée', async () => {
+      const withFilter = (filter: NgTableColumn<Row>['filter']) =>
+        editableColumns().map((column) => (column.id === 'nom' ? {...column, filter} : column));
+      const lazy = await createTable({columns: withFilter({type: 'enum', optionsLoader: () => Promise.resolve([])})});
+      await dbl(lazy.fixture, cell(lazy.fixture, 0, 'nom'));
+      expect(editor(lazy.fixture)?.tagName).toBe('INPUT');
+      expect(editor(lazy.fixture)?.value).toBe(ROWS[0].nom);
+
+      const listed = await createTable({columns: withFilter({type: 'enum', options: [{value: 'autre', label: 'Autre'}]})});
+      await dbl(listed.fixture, cell(listed.fixture, 0, 'nom'));
+      const select = editor(listed.fixture) as unknown as HTMLSelectElement;
+      expect(select.tagName).toBe('SELECT');
+      expect(select.value, 'la valeur actuelle reste sélectionnée : valider ne l’efface pas').toBe(ROWS[0].nom);
+    });
+
     it('une saisie invalide reste ouverte avec son message, puis (cellEditRejected)', async () => {
       const {fixture, component} = await createTable({columns: editableColumns()});
       const rejected: string[] = [];

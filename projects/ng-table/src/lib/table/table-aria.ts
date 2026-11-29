@@ -4,6 +4,7 @@ import {isDataItem} from './internals';
 import type {NgTableComponent} from '../ng-table.component';
 import type {TableColumnLayout} from './table-column-layout';
 import type {TableGrouping} from './table-grouping';
+import type {TableKeyboard} from './table-keyboard';
 import type {TablePaging} from './table-paging';
 import type {TableRemoteBlocks} from './table-remote-blocks';
 import type {TableRender} from './table-render';
@@ -13,6 +14,7 @@ import type {TableViewport} from './table-viewport';
 export type TableAriaHost<T> = Pick<NgTableComponent<T>, 'rangeSelection' | 'striped'> & {
   readonly columnLayout: Pick<TableColumnLayout<T>, 'ariaColIndex' | 'columnVirtualization' | 'displayedColumnIds' | 'headerGroupLevels'>;
   readonly grouping: Pick<TableGrouping<T>, 'groupUnits'>;
+  readonly keyboard: Pick<TableKeyboard<T>, 'gridActive'>;
   readonly paging: Pick<TablePaging<T>, 'pageItems'>;
   readonly remote: Pick<TableRemoteBlocks<T>, 'blockMode'>;
   readonly render: Pick<TableRender<T>, 'bodyRows' | 'pinnedInfo' | 'tableRows' | 'totals'>;
@@ -22,6 +24,12 @@ export type TableAriaHost<T> = Pick<NgTableComponent<T>, 'rangeSelection' | 'str
 /** Rangs ARIA des lignes et des colonnes. */
 export class TableAria<T> {
   constructor(private readonly table: TableAriaHost<T>) {}
+
+  /**
+   * Rôle des cellules : `gridcell` quand la table est une grille (`grid`, `treegrid`), `cell` sinon. Une grille
+   * attend des `gridcell` : `aria-selected` et la navigation par cellule ne sont permis que sur elles.
+   */
+  readonly cellRole = computed<'gridcell' | 'cell'>(() => (this.table.keyboard.gridActive() ? 'gridcell' : 'cell'));
 
   /** Lignes d'en-têtes : un niveau par regroupement de colonnes, plus la ligne des colonnes. */
   readonly headerRowCount = computed(() => this.table.columnLayout.headerGroupLevels().length + 1);

@@ -28,9 +28,9 @@
   <ng-table-side-panel/>
   <ng-table-detail-panel/>
   <div #tableWrap (scroll)="viewport.onTableWrapScroll($event)" [style.max-height]="viewport.effectiveMaxHeight()" [style.scroll-padding-bottom.px]="viewport.pinFooterOffset()"
-       [style.scroll-padding-top.px]="viewport.pinHeaderOffset()" class="table-wrap">
+       [style.scroll-padding-inline-end.px]="sticky.stickyInset().end" [style.scroll-padding-inline-start.px]="sticky.stickyInset().start" [style.scroll-padding-top.px]="viewport.pinHeaderOffset()" class="table-wrap">
     <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -- délégation : ce sont les cellules (tabindex itinérant) qui reçoivent le focus -->
-    <table #gridTable (focusin)="keyboard.onGridFocusIn($event)" (keydown)="markers.onMarkerKeydown($event); selection.onSelectionBarShortcut($event); keyboard.onGridKeydown($event); range.onRangeKeydown($event); keyboard.onEditKeydown($event)"
+    <table #gridTable (focusin)="keyboard.onGridFocusIn($event); sticky.revealBesideSticky($event)" (keydown)="markers.onMarkerKeydown($event); selection.onSelectionBarShortcut($event); keyboard.onGridKeydown($event); range.onRangeKeydown($event); keyboard.onEditKeydown($event)"
            [attr.aria-label]="ariaLabel() ?? effectiveLabels().tableLabel" [attr.aria-rowcount]="aria.ariaRowCount()" [attr.aria-colcount]="columnLayout.ariaColCount()" [attr.role]="keyboard.gridActive() ? (grouping.rowsExpandable() ? 'treegrid' : 'grid') : null"
            [style.--ngt-flash-duration]="flashDurationMs() + 'ms'"
            [style.--ngt-row-h]="viewport.rowHeight() + 'px'"
@@ -280,12 +280,12 @@
           @if (render.spacerRowWhen(rowIndex, item)) {
             <!-- Défilement virtuel : espacement pour les lignes non rendues au-dessus / au-dessous. -->
             <tr aria-hidden="true" class="cdk-row spacer-row" role="row">
-              <td [attr.colspan]="detail.detailRowColspan()" [style.height.px]="viewport.spacerHeight(render.asSpacerRow(item).position)" class="cdk-cell cdk-column-__spacer__ spacer-cell" role="cell"></td>
+              <td [attr.colspan]="detail.detailRowColspan()" [style.height.px]="viewport.spacerHeight(render.asSpacerRow(item).position)" class="cdk-cell cdk-column-__spacer__ spacer-cell" [attr.role]="aria.cellRole()"></td>
             </tr>
           } @else if (render.loadingRowWhen(rowIndex, item)) {
             <!-- Modèle par blocs : ligne en attente de son bloc (ou bloc en échec). -->
             <tr [attr.aria-rowindex]="aria.ariaRowIndex(item)" class="cdk-row loading-row" role="row">
-              <td [attr.colspan]="detail.detailRowColspan()" [style.height.px]="remote.loadingRowHeight()" class="cdk-cell cdk-column-__loading__ loading-cell" role="cell">
+              <td [attr.colspan]="detail.detailRowColspan()" [style.height.px]="remote.loadingRowHeight()" class="cdk-cell cdk-column-__loading__ loading-cell" [attr.role]="aria.cellRole()">
                 @if (remote.isFailedLoadingRow(render.asLoadingRow(item))) {
                   <span class="loading-failed" role="alert">{{ effectiveLabels().blockLoadError }}</span>
                 } @else {
@@ -311,18 +311,18 @@
               role="row"
             >
               @if (render.leadCells().drag; as lead) {
-                <td [class]="lead.groupCls" [style.inset-inline-start.px]="lead.start" class="cdk-cell group-cell" role="cell"></td>
+                <td [class]="lead.groupCls" [style.inset-inline-start.px]="lead.start" class="cdk-cell group-cell" [attr.role]="aria.cellRole()"></td>
               }
               @if (render.leadCells().toggle; as lead) {
-                <td [class]="lead.groupCls" [style.inset-inline-start.px]="lead.start" class="cdk-cell group-cell" role="cell"></td>
+                <td [class]="lead.groupCls" [style.inset-inline-start.px]="lead.start" class="cdk-cell group-cell" [attr.role]="aria.cellRole()"></td>
               }
               @if (render.leadCells().selection; as lead) {
-                <td [class]="lead.groupCls" [style.inset-inline-start.px]="lead.start" class="cdk-cell group-cell" role="cell"></td>
+                <td [class]="lead.groupCls" [style.inset-inline-start.px]="lead.start" class="cdk-cell group-cell" [attr.role]="aria.cellRole()"></td>
               }
               @for (c of render.dataCells(); track c.id) {
                 @let column = c.column;
-                <td [attr.aria-colindex]="columnLayout.ariaColIndex(column.id)" [attr.aria-hidden]="c.spacer ? 'true' : null" [class.group-cell--lead]="column.id === render.leadColumnId()"
-                    [class]="c.groupCls" [style.inset-inline-end.px]="c.end" [style.inset-inline-start.px]="c.start" class="cdk-cell group-cell" role="cell">
+                <td [attr.aria-colindex]="columnLayout.ariaColIndex(column.id)" [attr.aria-expanded]="keyboard.gridActive() && grouping.groupsCollapsible() && column.id === render.leadColumnId() ? !group.collapsed : null" [attr.aria-hidden]="c.spacer ? 'true' : null" [class.group-cell--lead]="column.id === render.leadColumnId()"
+                    [class]="c.groupCls" [style.inset-inline-end.px]="c.end" [style.inset-inline-start.px]="c.start" class="cdk-cell group-cell" [attr.role]="aria.cellRole()">
                 @if (column.id === render.leadColumnId()) {
                   <span [style.padding-inline-start.px]="group.depth * 20" class="group-label">
                     @if (grouping.groupsCollapsible()) {
@@ -368,7 +368,7 @@
               role="row"
             >
               @if (render.leadCells().drag; as lead) {
-                <td [attr.aria-colindex]="columnLayout.ariaColIndex(columnLayout.rowDragColumnId)" [class]="lead.cls" [style.inset-inline-start.px]="lead.start" class="cdk-cell row-drag-cell" role="cell">
+                <td [attr.aria-colindex]="columnLayout.ariaColIndex(columnLayout.rowDragColumnId)" [class]="lead.cls" [style.inset-inline-start.px]="lead.start" class="cdk-cell row-drag-cell" [attr.role]="aria.cellRole()">
                   @if (!render.pinInfo(row)) {
                     <button (click)="rowMove.onRowHandleClick($event, row)" (dragend)="rowMove.onRowDragEnd()" (dragstart)="rowMove.onRowDragStart($event, row)"
                             (keydown)="rowMove.onRowHandleKeydown($event, row)" [attr.aria-disabled]="columnLayout.rowDragBlocked() ? 'true' : null"
@@ -381,7 +381,7 @@
               }
               @if (render.leadCells().toggle; as lead) {
                 <!-- Bouton natif du master/detail : un chevron par ligne qui peut se déplier. -->
-                <td [attr.aria-colindex]="columnLayout.ariaColIndex(columnLayout.detailToggleColumnId)" [class]="lead.cls" [style.inset-inline-start.px]="lead.start" class="cdk-cell detail-toggle-cell" role="cell">
+                <td [attr.aria-colindex]="columnLayout.ariaColIndex(columnLayout.detailToggleColumnId)" [class]="lead.cls" [style.inset-inline-start.px]="lead.start" class="cdk-cell detail-toggle-cell" [attr.role]="aria.cellRole()">
                   @if (detail.hasDetailToggle(row)) {
                     <button (click)="detail.onDetailToggleClick($event, rowIndex, row)" (keydown.enter)="$event.stopPropagation()" (keydown.space)="$event.stopPropagation()"
                             [attr.aria-expanded]="detail.isDetailExpanded(rowIndex, row)"
@@ -393,7 +393,7 @@
                 </td>
               }
               @if (render.leadCells().selection; as lead) {
-                <td [attr.aria-colindex]="columnLayout.ariaColIndex(columnLayout.selectionColumnId)" [class]="lead.cls" [style.inset-inline-start.px]="lead.start" class="cdk-cell selection-cell" role="cell">
+                <td [attr.aria-colindex]="columnLayout.ariaColIndex(columnLayout.selectionColumnId)" [class]="lead.cls" [style.inset-inline-start.px]="lead.start" class="cdk-cell selection-cell" [attr.role]="aria.cellRole()">
                   @if (!render.pinInfo(row)) {
                     <ng-table-checkbox
                       (checkedChange)="selection.onToggleRowSelection($event, row)"
@@ -420,7 +420,7 @@
                     [class.ngt-align-end]="columnLayout.alignOf(column) === 'end'"
                     [style.inset-inline-end.px]="c.end" [style.inset-inline-start.px]="c.start"
                     [style.max-width.px]="column.maxWidthPx ?? null"
-                    [style.min-width.px]="column.minWidthPx ?? null" [style.width.px]="c.spacer ? columnLayout.columnSpacerWidth(c.spacer) : columnLayout.columnWidthPx(column)" class="cdk-cell" role="cell">
+                    [style.min-width.px]="column.minWidthPx ?? null" [style.width.px]="c.spacer ? columnLayout.columnSpacerWidth(c.spacer) : columnLayout.columnWidthPx(column)" class="cdk-cell" [attr.role]="aria.cellRole()">
                   @let cell = render.cellView(row, column);
                   @if (render.plainColumnIds().has(column.id)) {
                     <!-- Chemin court : une cellule de texte simple n'évalue aucune des branches ci-dessous (édition, arbre,
@@ -447,6 +447,9 @@
                                   (keydown)="cellEditing.onEditorKeydown($event)" [attr.aria-describedby]="cellEditing.editing()?.error ? cellEditing.editorErrorId : null" [attr.aria-invalid]="cellEditing.editing()?.error ? 'true' : null"
                                   [attr.aria-label]="column.header" class="ngt-editor">
                             <option [selected]="!cellEditing.editing()?.draft" value="">—</option>
+                            @if (cellEditing.draftOutsideOptions(column); as current) {
+                              <option [value]="current" selected>{{ current }}</option>
+                            }
                             @for (option of cellEditing.editorOptions(column); track option.value) {
                               <option [selected]="option.value === cellEditing.editing()?.draft" [value]="option.value">{{ option.label }}</option>
                             }
@@ -535,7 +538,7 @@
             </tr>
             @if (detail.detailRowRenderWhen(rowIndex, item)) {
               <tr [class.detail-row-collapsed]="!detail.isDetailExpanded(rowIndex, row)" class="cdk-row detail-row-container" role="row">
-                <td [attr.colspan]="detail.detailRowColspan()" class="cdk-cell cdk-column-__detail_row__ detail-row" role="cell">
+                <td [attr.colspan]="detail.detailRowColspan()" class="cdk-cell cdk-column-__detail_row__ detail-row" [attr.role]="aria.cellRole()">
                   @if (detailRowTemplate() && detail.isDetailExpanded(rowIndex, row)) {
                     <ng-container *ngTemplateOutlet="detailRowTemplate()!; context: { $implicit: row, row: row }"/>
                   }
@@ -544,7 +547,7 @@
             }
             @if (render.mobileActionsRowWhen(rowIndex, item)) {
               <tr [attr.data-mobile-row-key]="render.mobileRowKey(row)" class="cdk-row mobile-actions-row" role="row">
-                <td [attr.colspan]="render.mobileActionsColspan()" class="cdk-cell cdk-column-__mobile_actions__ mobile-actions-cell" role="cell">
+                <td [attr.colspan]="render.mobileActionsColspan()" class="cdk-cell cdk-column-__mobile_actions__ mobile-actions-cell" [attr.role]="aria.cellRole()">
                   @if (columnLayout.actionColumn()?.cellTemplate && render.mobileActionsCellContext(row); as context) {
                     <ng-container *ngTemplateOutlet="columnLayout.actionColumn()!.cellTemplate; context: context"/>
                   }
@@ -593,19 +596,19 @@
         <tfoot>
           <tr [attr.aria-rowindex]="aria.ariaRowCount()" [class.ngt-sticky-foot]="stickyHeader()" class="cdk-footer-row totals-row" role="row">
             @if (render.leadCells().drag; as lead) {
-              <td [attr.aria-colindex]="columnLayout.ariaColIndex(columnLayout.rowDragColumnId)" [class]="stickyHeader() ? lead.footCls : lead.cls" [style.inset-inline-start.px]="lead.start" class="cdk-footer-cell totals-cell" role="cell"></td>
+              <td [attr.aria-colindex]="columnLayout.ariaColIndex(columnLayout.rowDragColumnId)" [class]="stickyHeader() ? lead.footCls : lead.cls" [style.inset-inline-start.px]="lead.start" class="cdk-footer-cell totals-cell" [attr.role]="aria.cellRole()"></td>
             }
             @if (render.leadCells().toggle; as lead) {
-              <td [attr.aria-colindex]="columnLayout.ariaColIndex(columnLayout.detailToggleColumnId)" [class]="stickyHeader() ? lead.footCls : lead.cls" [style.inset-inline-start.px]="lead.start" class="cdk-footer-cell totals-cell" role="cell"></td>
+              <td [attr.aria-colindex]="columnLayout.ariaColIndex(columnLayout.detailToggleColumnId)" [class]="stickyHeader() ? lead.footCls : lead.cls" [style.inset-inline-start.px]="lead.start" class="cdk-footer-cell totals-cell" [attr.role]="aria.cellRole()"></td>
             }
             @if (render.leadCells().selection; as lead) {
-              <td [attr.aria-colindex]="columnLayout.ariaColIndex(columnLayout.selectionColumnId)" [class]="stickyHeader() ? lead.footCls : lead.cls" [style.inset-inline-start.px]="lead.start" class="cdk-footer-cell totals-cell" role="cell"></td>
+              <td [attr.aria-colindex]="columnLayout.ariaColIndex(columnLayout.selectionColumnId)" [class]="stickyHeader() ? lead.footCls : lead.cls" [style.inset-inline-start.px]="lead.start" class="cdk-footer-cell totals-cell" [attr.role]="aria.cellRole()"></td>
             }
             @for (c of render.dataCells(); track c.id) {
               @let column = c.column;
               <td [attr.aria-colindex]="columnLayout.ariaColIndex(column.id)" [attr.aria-hidden]="c.spacer ? 'true' : null" [style.max-width.px]="column.maxWidthPx ?? null" [style.width.px]="c.spacer ? null : columnLayout.columnWidthPx(column)"
                   [class]="stickyHeader() ? c.footCls : c.cls" [class.ngt-align-center]="columnLayout.alignOf(column) === 'center'" [class.ngt-align-end]="columnLayout.alignOf(column) === 'end'"
-                  [class.totals-cell]="!c.spacer" [style.inset-inline-end.px]="c.end" [style.inset-inline-start.px]="c.start" class="cdk-footer-cell" role="cell">
+                  [class.totals-cell]="!c.spacer" [style.inset-inline-end.px]="c.end" [style.inset-inline-start.px]="c.start" class="cdk-footer-cell" [attr.role]="aria.cellRole()">
               @if (render.totals()?.[column.id]; as total) {
                 {{ total }}
               } @else if (column.id === render.leadColumnId()) {

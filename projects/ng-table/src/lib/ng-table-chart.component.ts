@@ -141,6 +141,8 @@ const CHART_DEFAULTS = NG_TABLE_TOKENS.filter((token) => /^chart-\d$/.test(token
           }
         </ul>
 
+        <!-- Enveloppe masquée : un tableau ne se réduit pas à 1 px de lui-même, il élargirait la page. -->
+        <div class="ngt-chart__data-wrap">
         <table class="ngt-chart__data">
           <caption>{{ title() || summary() }}</caption>
           <thead>
@@ -162,6 +164,7 @@ const CHART_DEFAULTS = NG_TABLE_TOKENS.filter((token) => /^chart-\d$/.test(token
             }
           </tbody>
         </table>
+        </div>
       </figure>
     }
   `,
@@ -312,7 +315,7 @@ const CHART_DEFAULTS = NG_TABLE_TOKENS.filter((token) => /^chart-\d$/.test(token
       pointer-events: none;
     }
 
-    .ngt-chart__data {
+    .ngt-chart__data-wrap {
       position: absolute;
       width: 1px;
       height: 1px;

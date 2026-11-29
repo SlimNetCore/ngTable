@@ -1071,7 +1071,8 @@
   border-radius: 999px;
   border: 1px solid var(--ngt-primary-outline, var(--app-primary-outline, rgba(47, 111, 168, 0.32)));
   background: var(--ngt-primary-soft, var(--app-primary-soft, rgba(47, 111, 168, 0.1)));
-  color: var(--ngt-primary, var(--app-primary, #2f6fa8));
+  /* Texte courant, pas la couleur d'accent : sur le fond teinté, l'accent passe sous 4,5 pour 1 (WCAG 1.4.3). */
+  color: var(--ngt-text, var(--app-text, #14212b));
   font-size: 0.78rem;
   font-weight: 600;
 }
@@ -3257,4 +3258,18 @@ ng-table:dir(rtl) {
 .header-button {
   min-width: 24px;
   min-height: 24px;
+}
+
+/* Moins d'animations demandé par l'utilisateur : plus aucun fondu ni glissement dans la table et ses panneaux.
+   Les animations qui disent « en cours » (indicateur de chargement) ont leurs propres règles plus haut. */
+@media (prefers-reduced-motion: reduce) {
+  ng-table *,
+  ng-table *::before,
+  ng-table *::after,
+  .ngt-overlay,
+  .ngt-overlay *,
+  .ngt-tooltip {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
 }
