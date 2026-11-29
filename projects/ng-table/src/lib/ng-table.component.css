@@ -3221,25 +3221,8 @@ ng-table:dir(rtl) {
   }
 }
 
-/* Poignée de ligne : discrète au repos, pleine au survol de la ligne, au focus, ou saisie. Toujours pleine sur un
-   écran tactile et en contraste élevé. */
-.ngt-row-handle {
-  opacity: 0.4;
-  transition: opacity 0.12s ease;
-}
-
-.ng-table tr.data-row:hover .ngt-row-handle,
-.ng-table tr.data-row:focus-within .ngt-row-handle,
-.ngt-row-handle:focus-visible,
-.ngt-row-handle[aria-pressed='true'] {
-  opacity: 1;
-}
-
-@media (hover: none), (forced-colors: active) {
-  .ngt-row-handle {
-    opacity: 1;
-  }
-}
+/* La poignée de ligne n'est plus atténuée au repos : c'est par elle qu'on déplace une ligne, elle doit se voir sans
+   survol, en table comme en cartes. */
 
 /* Ligne détail : rattachée visuellement à sa ligne par un fond léger et un liseré. */
 .ng-table tr.detail-row-container:not(.detail-row-collapsed) td.detail-row {

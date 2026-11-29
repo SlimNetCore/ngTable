@@ -1,11 +1,12 @@
 import {ChangeDetectionStrategy, Component, inject, ViewEncapsulation} from '@angular/core';
 import {NG_TABLE} from './table-host.token';
-import {TABLE_PART_IMPORTS} from './table-part-imports';
+import {NgTableCheckboxComponent} from '../ng-table-checkbox.component';
+import {NgTableIconComponent} from '../ng-table-icon.component';
 
 /** Panneau latéral : onglets Colonnes et Filtres. Partie du gabarit de `ng-table` : lit la table où elle est posée. */
 @Component({
   selector: 'ng-table-side-panel',
-  imports: [TABLE_PART_IMPORTS],
+  imports: [NgTableCheckboxComponent, NgTableIconComponent],
   templateUrl: './table-side-panel.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,

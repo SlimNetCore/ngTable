@@ -10,7 +10,7 @@ import {NgTableSparklineComponent} from '../ng-table-sparkline.component';
 import {NgTableTooltipDirective} from '../tooltip.directive';
 import {TruncateTooltipDirective} from '../truncate-tooltip.directive';
 
-/** Composants et directives qu'emploient le gabarit de la table et ses parties. */
+/** Composants et directives qu'emploie le gabarit de la table. Ses parties importent chacune ce qu'elles emploient. */
 export const TABLE_PART_IMPORTS = [
   CommonModule,
   NgTableMenuComponent,

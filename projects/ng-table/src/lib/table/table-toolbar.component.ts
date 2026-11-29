@@ -1,11 +1,13 @@
 import {ChangeDetectionStrategy, Component, inject, ViewEncapsulation} from '@angular/core';
 import {NG_TABLE} from './table-host.token';
-import {TABLE_PART_IMPORTS} from './table-part-imports';
+import {NgTableCheckboxComponent} from '../ng-table-checkbox.component';
+import {NgTableIconComponent} from '../ng-table-icon.component';
+import {NgTableMenuComponent, NgTableMenuTriggerDirective} from '../ng-table-menu';
 
 /** Barre d'outils : recherche globale, menus Colonnes, Grouper, Vues et Export, boutons du panneau et du mode live. Partie du gabarit de `ng-table` : lit la table où elle est posée. */
 @Component({
   selector: 'ng-table-toolbar',
-  imports: [TABLE_PART_IMPORTS],
+  imports: [NgTableCheckboxComponent, NgTableIconComponent, NgTableMenuComponent, NgTableMenuTriggerDirective],
   templateUrl: './table-toolbar.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,

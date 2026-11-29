@@ -989,6 +989,7 @@ Des cellules modifiables au clavier ou à la souris, avec validation, annuler / 
   id: 'montant', header: 'Montant', valueAccessor: (c) => c.montant,
   editable: true,                                   // ou (row) => row.statut === 'BROUILLON'
   editor: 'number',                                 // text | number | date | select | checkbox (déduit du filtre sinon)
+  // editorOptions: [{value: 'A', label: 'A'}],     // valeurs de l'éditeur « select » ; par défaut, les options du filtre
   valueSetter: (c, value) => ({...c, montant: value as number}),   // renvoie la NOUVELLE ligne
   validate: (value) => (value as number) < 0 ? 'Montant négatif' : null,
 }
@@ -2938,7 +2939,7 @@ interface NgTableFilterConfig {
 | `undoRedoLimit`             | `number`                                                         | `100`     | Taille de l'historique annuler / rétablir.                                                                            |
 | `rowDrag`                   | `boolean`                                                        | `false`   | Poignée de déplacement des lignes ; émet `(rowMoved)` (Étape 10terdecies).                                            |
 | `statusBar`                 | `boolean`                                                        | `false`   | Barre d'état : lignes, sélection, statistiques de la plage (Étape 10duodecies).                                       |
-| `sidePanel` / `[(sidePanelOpen)]` | `boolean`                                                  | `false`   | Panneau latéral colonnes / filtres.                                                                                   |
+| `sidePanel` / `[(sidePanelOpen)]` / `[(sidePanelPinned)]` | `boolean`                          | `false`   | Panneau latéral colonnes / filtres ; `sidePanelPinned` le fixe à côté de la table au lieu de la recouvrir.                                                                                   |
 | `rangeSelection`            | `boolean`                                                        | `false`   | Sélection d'une plage de cellules et copier-coller (Étape 10decies).                                                  |
 | `rangeCopyHeaders`          | `boolean`                                                        | `false`   | Ajoute les en-têtes de colonnes au texte copié.                                                                       |
 | `pinnedTopRows`             | `readonly T[]`                                                   | `[]`      | Lignes épinglées sous l'en-tête (Étape 10octies).                                                                    |
