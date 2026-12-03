@@ -4,6 +4,8 @@ Toutes les évolutions notables de `@sbourahla/ng-table`. Format inspiré de [Ke
 
 ## [Non publié]
 
+## [6.1.2] — 2026-12-03
+
 - **Corrigé — barre d'actions de sélection** : elle cachait la dernière ligne et la barre de défilement horizontale d'une table à zone de défilement propre, sans moyen de les atteindre. Elle flotte toujours au bas de la fenêtre tant que le bas de la table n'est pas à l'écran, mais elle se pose maintenant sous le paginateur une fois le bas atteint, au lieu de rester sur les dernières lignes.
   - À connaître : la barre a désormais sa place dans la table, sous le paginateur. La table grandit de sa hauteur (une soixantaine de pixels) à la première sélection, et la barre vient après le paginateur dans l'ordre de tabulation (F6 y mène toujours directement).
 
