@@ -7,6 +7,10 @@ import {computed, inject, InjectionToken, Provider, Signal, isSignal} from '@ang
  */
 export interface NgTableLabels {
   columnsButton: string;
+  /** Menu « Colonnes » : case qui affiche ou masque toutes les colonnes. */
+  allColumns: string;
+  /** Dit après le bouton « Colonnes », pour les lecteurs d'écran. `{visible}` : colonnes affichées ; `{total}` : toutes. */
+  columnsCount: string;
   viewsButton: string;
   resetFiltersButton: string;
   clearFilter: string;
@@ -298,6 +302,8 @@ export interface NgTableLabels {
 
 export const NG_TABLE_DEFAULT_LABELS: NgTableLabels = {
   columnsButton: 'Colonnes',
+  allColumns: 'Toutes les colonnes',
+  columnsCount: '{visible} colonnes affichées sur {total}',
   viewsButton: 'Vues',
   resetFiltersButton: 'Réinitialiser les filtres',
   clearFilter: 'Effacer le filtre',
@@ -514,6 +520,8 @@ export const NG_TABLE_DEFAULT_LABELS: NgTableLabels = {
  */
 export const NG_TABLE_LABELS_EN: NgTableLabels = {
   columnsButton: 'Columns',
+  allColumns: 'All columns',
+  columnsCount: '{visible} of {total} columns shown',
   viewsButton: 'Views',
   resetFiltersButton: 'Reset filters',
   clearFilter: 'Clear filter',

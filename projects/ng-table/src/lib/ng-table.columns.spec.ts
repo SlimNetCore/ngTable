@@ -90,6 +90,47 @@ describe('NgTableComponent : colonnes', () => {
       expect(component.columnLayout.displayedColumnIds()).toEqual(['nom', 'statut']);
     });
 
+    it('bouton « Colonnes » : compte des colonnes affichées ; case « Toutes les colonnes » cochée, à moitié ou pas', async () => {
+      const {component, fixture} = await createTable();
+      const root = fixture.nativeElement as HTMLElement;
+      const button = [...root.querySelectorAll<HTMLButtonElement>('.list-actions button')].find((b) => b.textContent?.includes('Colonnes'))!;
+      const count = () => button.querySelector('.ngt-columns-count')!.textContent!.trim();
+      const total = component.columns().length;
+      expect(count()).toBe(`${total}/${total}`);
+      expect(button.textContent).toContain(`${total} colonnes affichées sur ${total}`);
+
+      button.click();
+      await fixture.whenStable();
+      const all = () => document.querySelector<HTMLInputElement>('.ngt-columns-menu-panel .columns-menu-all input')!;
+      expect(all().checked).toBe(true);
+      expect(all().indeterminate).toBe(false);
+
+      const changes: Record<string, boolean>[] = [];
+      component.columnVisibilityChange.subscribe((visibility) => changes.push(visibility));
+      component.columnLayout.onToggleColumnVisibility(component.columns()[1].id, false);
+      await fixture.whenStable();
+      expect(count()).toBe(`${total - 1}/${total}`);
+      expect(all().checked).toBe(false);
+      expect(all().indeterminate).toBe(true);
+
+      // À moitié cochée, un clic affiche tout, en un seul événement.
+      const before = changes.length;
+      all().click();
+      await fixture.whenStable();
+      expect(count()).toBe(`${total}/${total}`);
+      expect(all().checked).toBe(true);
+      expect(changes).toHaveLength(before + 1);
+      expect(Object.values(changes.at(-1)!).every(Boolean)).toBe(true);
+
+      // Décocher : toutes masquées sauf la première (une table sans colonne n'aurait plus rien à montrer).
+      all().click();
+      await fixture.whenStable();
+      expect(count()).toBe(`1/${total}`);
+      expect(component.columnLayout.isColumnVisible(component.columns()[0].id)).toBe(true);
+      expect(all().checked).toBe(false);
+      expect(all().indeterminate).toBe(true);
+    });
+
     it('affiche le bouton "Colonnes" par défaut, et le masque via columnsMenuEnabled=false', async () => {
       const {fixture: withDefault} = await createTable();
       expect(withDefault.nativeElement.textContent).toContain('Colonnes');

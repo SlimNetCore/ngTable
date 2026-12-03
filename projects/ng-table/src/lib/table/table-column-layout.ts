@@ -424,6 +424,27 @@ export class TableColumnLayout<T> {
     return this.effectiveColumnVisibility()[columnId] ?? true;
   }
 
+  /** Nombre de colonnes affichées parmi celles du menu « Colonnes ». */
+  readonly visibleMenuColumnCount = computed(() => this.columnsMenuItems().filter((column) => this.isColumnVisible(column.id)).length);
+
+  /**
+   * Case « Toutes les colonnes » : les affiche toutes, ou les masque toutes sauf une. Une table sans colonne
+   * n'aurait plus rien à montrer : on garde la colonne de référence s'il y en a une, sinon la première.
+   */
+  setAllColumnsVisible(checked: boolean): void {
+    const columns = this.columnsMenuItems();
+    const next = {...this.effectiveColumnVisibility()};
+    for (const column of columns) {
+      next[column.id] = checked;
+    }
+    if (!checked && columns.length > 0) {
+      const kept = columns.find((column) => this.isReferenceColumn(column)) ?? columns[0];
+      next[kept.id] = true;
+    }
+    this.internalColumnVisibility.set(next);
+    this.table.columnVisibilityChange.emit(next);
+  }
+
   onToggleColumnVisibility(columnId: string, checked: boolean): void {
     const next = {
       ...this.effectiveColumnVisibility(),

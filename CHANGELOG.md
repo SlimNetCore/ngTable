@@ -4,6 +4,12 @@ Toutes les évolutions notables de `@sbourahla/ng-table`. Format inspiré de [Ke
 
 ## [Non publié]
 
+- **Menu « Colonnes »** :
+  - **« Toutes les colonnes »** : une case en tête du menu les affiche toutes, ou les masque toutes sauf une (la colonne de référence, sinon la première : une table sans colonne n'aurait plus rien à montrer). Elle est à moitié cochée quand une partie seulement est affichée. `(columnVisibilityChange)` n'est émis qu'une fois.
+  - **Compte sur le bouton** : « Colonnes 8/10 », et la phrase entière pour les lecteurs d'écran (libellé `columnsCount`). Libellé `allColumns` pour la case. Les deux dans les cinq langues.
+  - **Contraste des pastilles de la barre d'outils** (compte des colonnes, niveaux de regroupement, vue active) : leur texte en couleur d'accent sur fond teinté passait sous 4,5 pour 1 ; il prend la couleur du texte courant.
+  - **Icônes** : déplacer une colonne se fait par des chevrons gauche et droite (c'étaient des flèches haut et bas, qui ne disaient pas le sens du déplacement dans la table) ; ils se retournent en lecture de droite à gauche. Ajuster la largeur au contenu prend une icône à deux bords (`fit_width`) à la place des doubles chevrons verticaux. Deux icônes ajoutées à `NgTableIconName` : `chevron_left`, `fit_width`.
+
 ## [6.1.0] — 2026-11-29
 
 - **Détail de ligne en panneau latéral** : `[detailRowMode]="'panel'"` montre le gabarit `[detailRowTemplate]` dans un panneau à droite de la table au lieu de le déplier sous la ligne. Une seule ligne est ouverte à la fois, repérée dans la grille.
