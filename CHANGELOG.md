@@ -4,6 +4,12 @@ Toutes les évolutions notables de `@sbourahla/ng-table`. Format inspiré de [Ke
 
 ## [Non publié]
 
+- **Menu « Colonnes »** :
+  - **« Toutes les colonnes »** : une case en tête du menu les affiche toutes, ou les masque toutes sauf une (la colonne de référence, sinon la première : une table sans colonne n'aurait plus rien à montrer). Elle est à moitié cochée quand une partie seulement est affichée. `(columnVisibilityChange)` n'est émis qu'une fois.
+  - **Compte sur le bouton** : « Colonnes 8/10 », et la phrase entière pour les lecteurs d'écran (libellé `columnsCount`). Libellé `allColumns` pour la case. Les deux dans les cinq langues.
+  - **Contraste des pastilles de la barre d'outils** (compte des colonnes, niveaux de regroupement, vue active) : leur texte en couleur d'accent sur fond teinté passait sous 4,5 pour 1 ; il prend la couleur du texte courant.
+  - **Icônes** : déplacer une colonne se fait par des chevrons gauche et droite (c'étaient des flèches haut et bas, qui ne disaient pas le sens du déplacement dans la table) ; ils se retournent en lecture de droite à gauche. Ajuster la largeur au contenu prend une icône à deux bords (`fit_width`) à la place des doubles chevrons verticaux. Deux icônes ajoutées à `NgTableIconName` : `chevron_left`, `fit_width`.
+
 ## [6.1.0] — 2026-11-29
 
 - **Détail de ligne en panneau latéral** : `[detailRowMode]="'panel'"` montre le gabarit `[detailRowTemplate]` dans un panneau à droite de la table au lieu de le déplier sous la ligne. Une seule ligne est ouverte à la fois, repérée dans la grille.
@@ -55,11 +61,6 @@ Toutes les évolutions notables de `@sbourahla/ng-table`. Format inspiré de [Ke
   - **Corrigé : lignes qui disparaissent quand la plupart des lignes rendues ont leur détail déplié** (défilement virtuel, local ou continu). La hauteur estimée d'une ligne était la plus fréquente parmi les lignes rendues, détail compris : avec quatre lignes dont trois dépliées, « ligne + détail » devenait l'estimation, toute la liste se décalait et les lignes sortaient de la zone rendue. L'estimation est maintenant la hauteur de la ligne seule.
   - Démo : la page Expert montre la même fiche de commande que les pages Avancé et Thème dans le détail d'une ligne, un détail à la fois (`[detailRowAccordion]`).
   - Limite : sans résumés renvoyés par la source en défilement continu, les lignes s'affichent triées par groupe mais sans en-tête (avertissement dans la console en mode développement).
-- **Menu « Colonnes »** :
-  - **« Toutes les colonnes »** : une case en tête du menu les affiche toutes, ou les masque toutes sauf une (la colonne de référence, sinon la première : une table sans colonne n'aurait plus rien à montrer). Elle est à moitié cochée quand une partie seulement est affichée. `(columnVisibilityChange)` n'est émis qu'une fois.
-  - **Compte sur le bouton** : « Colonnes 8/10 », et la phrase entière pour les lecteurs d'écran (libellé `columnsCount`). Libellé `allColumns` pour la case. Les deux dans les cinq langues.
-  - **Contraste des pastilles de la barre d'outils** (compte des colonnes, niveaux de regroupement, vue active) : leur texte en couleur d'accent sur fond teinté passait sous 4,5 pour 1 ; il prend la couleur du texte courant.
-  - **Icônes** : déplacer une colonne se fait par des chevrons gauche et droite (c'étaient des flèches haut et bas, qui ne disaient pas le sens du déplacement dans la table) ; ils se retournent en lecture de droite à gauche. Ajuster la largeur au contenu prend une icône à deux bords (`fit_width`) à la place des doubles chevrons verticaux. Deux icônes ajoutées à `NgTableIconName` : `chevron_left`, `fit_width`.
 - **Accessibilité : couverture WCAG 2.2 AA, et huit défauts corrigés.** Le nouveau fichier `ACCESSIBILITE.md` donne, critère par critère, le test qui le vérifie et ce qui ne l'est pas. 45 tests de navigateur ajoutés (`e2e/accessibilite-conformite.e2e.ts`) : parcours Tab complet de chaque page (pas de piège, focus visible, focus jamais recouvert), zoom 200 % et 320 px de large, espacement du texte imposé, cibles de 24 px et nom visible repris dans le nom accessible sur toutes les pages, mouvement réduit, audit axe des états ouverts (panneau de détail, cartes, état vide, menus, saisie, liste regroupée). Sept parcours NVDA ajoutés (16 en tout). Ce que ces tests ont trouvé :
   - **Cellules d'une grille** : elles portaient le rôle `cell` dans une table de rôle `grid` ou `treegrid`, où `aria-selected` n'est pas permis ; elles portent maintenant `gridcell`. Si vous ciblez `[role="cell"]` en CSS ou dans vos tests sur une table avec navigation par cellule, saisie, plage ou lignes dépliables, ciblez `td` ou `[role="gridcell"]`.
   - **Menu contextuel** : les commandes `ngt-menu-item` d'un panneau `menu` reçoivent le rôle `menuitem` (un lecteur d'écran annonçait un menu vide, puis des boutons). Ouvert au clavier, le menu pose le focus sur sa première commande, lue aussitôt avec sa position (« 1 sur 2 »).
