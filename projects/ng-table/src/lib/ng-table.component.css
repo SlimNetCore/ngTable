@@ -2385,28 +2385,29 @@ button.ngt-tree-toggle:focus-visible {
 }
 
 /* --- Barre d'actions flottante de la sélection -------------------------------
-   Ancre sans hauteur, collée au bas de la fenêtre (sticky) tant que le bas du tableau n'est pas visible ; la barre flotte
-   au-dessus des lignes sans les décaler. Elle est « inversée » : fond sombre en thème clair, clair en thème sombre. */
+   Dernier élément de la table, collé au bas de la fenêtre (sticky). Tant que le bas de la table n'est pas à l'écran, la
+   barre flotte au-dessus des lignes ; arrivée au bout, elle se pose à sa place, sous le paginateur, et ne couvre plus
+   rien. Elle est « inversée » : fond sombre en thème clair, clair en thème sombre. */
 .ngt-action-dock {
   position: sticky;
-  bottom: 20px;
+  /* L'écart avec le bas de la fenêtre est dans le remplissage : posée sous le paginateur, la barre ne remonte pas sur lui. */
+  bottom: 0;
   z-index: 40;
   display: flex;
   justify-content: center;
-  height: 0;
+  box-sizing: border-box;
+  padding: 8px 12px 14px;
   pointer-events: none;
 }
 
 .ngt-action-bar {
   --bar-bg: var(--ngt-text, var(--app-text, #14212b));
   --bar-fg: var(--ngt-surface, var(--app-surface, #ffffff));
-  position: absolute;
-  bottom: 0;
   display: flex;
   align-items: center;
   gap: 6px;
   box-sizing: border-box;
-  max-width: calc(100% - 24px);
+  max-width: 100%;
   padding: 7px 8px 7px 12px;
   overflow-x: auto;
   border-radius: calc(var(--ngt-radius-card, 16px) + 4px);
@@ -2575,14 +2576,13 @@ button.ngt-tree-toggle:focus-visible {
    une icône n'affichent plus que l'icône (le libellé reste dans l'aria-label et l'info-bulle). */
 @media (max-width: 640px) {
   .ngt-action-dock {
-    bottom: 12px;
+    padding-bottom: 10px;
   }
 
   .ngt-action-bar {
-    inset-inline: 12px;
+    flex: 1 1 auto;
     flex-wrap: wrap;
     justify-content: center;
-    max-width: none;
     overflow-x: visible;
     padding: 8px;
     white-space: normal;

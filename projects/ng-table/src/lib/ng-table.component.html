@@ -650,7 +650,6 @@
   }
   </div>
 
-  <ng-table-selection-bar/>
   <ng-table-status-bar/>
 
   @if (paginator() && !remote.blockMode()) {
@@ -664,6 +663,9 @@
       class="ngt-paginator"
     />
   }
+
+  <!-- Après le paginateur : c'est là que la barre se pose quand le bas de la table est à l'écran. -->
+  <ng-table-selection-bar/>
 
 </section>
 
