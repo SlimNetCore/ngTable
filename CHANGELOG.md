@@ -4,6 +4,8 @@ Toutes les évolutions notables de `@sbourahla/ng-table`. Format inspiré de [Ke
 
 ## [Non publié]
 
+## [6.1.1] — 2026-12-03
+
 - **Menu « Colonnes »** :
   - **« Toutes les colonnes »** : une case en tête du menu les affiche toutes, ou les masque toutes sauf une (la colonne de référence, sinon la première : une table sans colonne n'aurait plus rien à montrer). Elle est à moitié cochée quand une partie seulement est affichée. `(columnVisibilityChange)` n'est émis qu'une fois.
   - **Compte sur le bouton** : « Colonnes 8/10 », et la phrase entière pour les lecteurs d'écran (libellé `columnsCount`). Libellé `allColumns` pour la case. Les deux dans les cinq langues.
