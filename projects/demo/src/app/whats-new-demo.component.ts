@@ -8,6 +8,7 @@ import {
   NgTableFilterBuilderComponent,
   NgTableFilterGroup,
   NgTableRemoteDatasource,
+  NgTableSelectionAction,
 } from '@sbourahla/ng-table';
 import {CommandeFicheComponent} from './commande-fiche.component';
 import {CLIENTS, Commande, generateCommandes, STATUT_LABELS} from './demo-data';
@@ -107,6 +108,11 @@ const TOTAL_SERVEUR = 1_000_000;
   template: `
     <p class="demo-intro">
       Les fonctionnalités ajoutées récemment, une par section. Chaque encadré « À essayer » dit quoi faire pour la voir.
+    </p>
+    <p class="actions">
+      <button (click)="barreSection.scrollIntoView({behavior: 'smooth', block: 'start'})" type="button">
+        Dernier ajout, en bas de page : la barre de sélection ne cache plus la dernière ligne
+      </button>
     </p>
 
     <!-- Version 6.1 -->
@@ -398,9 +404,66 @@ const TOTAL_SERVEUR = 1_000_000;
         [rows]="[]"
       />
     </div>
+
+    <!-- Barre d'actions de sélection -->
+    <div #barreSection class="demo-card" style="margin-top: 16px">
+      <h2>9. Barre de sélection : flottante, puis posée sous le paginateur</h2>
+      <p class="try">
+        <b>À essayer</b>
+        Cochez deux ou trois lignes : la barre d'actions apparaît.
+        <b>Table haute comme ses lignes</b> : tant que le paginateur n'est pas à l'écran, la barre flotte au bas de la fenêtre, par-dessus les
+        lignes. Faites défiler la page jusqu'au paginateur : la barre se pose dessous, et la dernière ligne est libre.
+        <b>Table à hauteur fixe</b> : la table tient dans la fenêtre avec sa propre zone de défilement ; la barre est directement sous le
+        paginateur, la dernière ligne et la barre de défilement horizontale restent visibles.
+      </p>
+      <div class="actions">
+        <button (click)="barreHauteurFixe.set(!barreHauteurFixe())" [attr.aria-pressed]="barreHauteurFixe()" type="button">
+          Table : {{ barreHauteurFixe() ? 'hauteur fixe (zone de défilement propre)' : 'haute comme ses lignes' }}
+        </button>
+      </div>
+      <p class="counter">Dernière action : <b>{{ barreDerniereAction() }}</b></p>
+      <ng-table
+        (selectionAction)="barreDerniereAction.set($event.action.label + ' sur ' + $event.rows.length + ' ligne(s)')"
+        [ariaLabel]="'Commandes avec barre d’actions de sélection'"
+        [columns]="barreColumns"
+        [maxHeight]="barreHauteurFixe() ? '320px' : null"
+        [pageSizeOptions]="[25, 50]"
+        [pageSize]="25"
+        [paginator]="true"
+        [rowSelectionEnabled]="true"
+        [rows]="barreRows"
+        [selectionActions]="barreActions"
+        [selectionBar]="true"
+        [stickyHeader]="barreHauteurFixe()"
+      />
+      <pre class="demo-code" tabindex="0">{{ barreCode }}</pre>
+    </div>
   `,
 })
 export class WhatsNewDemoComponent {
+  // ------------------------------------------------------------------ barre d'actions de sélection
+  protected readonly barreHauteurFixe = signal(false);
+  protected readonly barreDerniereAction = signal('aucune encore');
+  protected readonly barreRows = generateCommandes(60);
+  protected readonly barreColumns: NgTableColumn<Commande>[] = [
+    {id: 'reference', header: 'Référence', valueAccessor: (c) => c.reference, sortable: true, widthPx: 160},
+    {id: 'client', header: 'Client', valueAccessor: (c) => c.client, sortable: true, widthPx: 260},
+    {id: 'statut', header: 'Statut', valueAccessor: (c) => STATUT_LABELS[c.statut], sortable: true, widthPx: 160},
+    {id: 'montant', header: 'Montant (€)', valueAccessor: (c) => c.montant, sortable: true, numberFormat: true, widthPx: 180},
+    {id: 'description', header: 'Description', valueAccessor: (c) => c.description, widthPx: 520},
+  ];
+  protected readonly barreActions: NgTableSelectionAction<Commande>[] = [
+    {id: 'valider', label: 'Valider', icon: 'check', appearance: 'primary'},
+    {id: 'exporter', label: 'Exporter', icon: 'file_download'},
+    {id: 'supprimer', label: 'Supprimer', icon: 'delete', appearance: 'danger'},
+  ];
+  protected readonly barreCode = `<ng-table
+  [rows]="rows" [columns]="columns" [paginator]="true"
+  [rowSelectionEnabled]="true"
+  [selectionBar]="true" [selectionActions]="actions"   <!-- flotte, puis se pose sous le paginateur -->
+  (selectionAction)="onAction($event)"
+/>`;
+
   // ------------------------------------------------------------------ 6.1 : détail en panneau latéral
   protected readonly panneau = signal(true);
   protected readonly retenirLargeur = signal(true);
