@@ -1170,7 +1170,7 @@ Les lignes peuvent être regroupées par la valeur d'une colonne (mode `local`),
 - Le panneau se règle par les jetons `--ngt-*` (rayon `--ngt-radius-control`, accent). Textes : `labels.groupPanelLabel`, `groupPanelHint`, `groupRemove`, `groupAdd`.
 ### Étape 11 — Visibilité des colonnes
 
-Un bouton "Colonnes" (menu à cases à cocher) est présent par défaut — rien à activer. Pour le masquer (par exemple si vous pilotez la visibilité autrement, ou ne voulez pas laisser l'utilisateur y toucher) :
+Un bouton "Colonnes" (menu à cases à cocher) est présent par défaut — rien à activer. Il affiche le nombre de colonnes montrées sur le total (« Colonnes 8/10 »). En tête du menu, la case « Toutes les colonnes » les affiche toutes ou les masque toutes sauf une ; à côté de chaque colonne affichée, deux chevrons la déplacent vers le début ou la fin, et un bouton ajuste sa largeur à son contenu si elle est redimensionnable. Pour le masquer (par exemple si vous pilotez la visibilité autrement, ou ne voulez pas laisser l'utilisateur y toucher) :
 
 ```html
 <ng-table [columnsMenuEnabled]="false" ... />

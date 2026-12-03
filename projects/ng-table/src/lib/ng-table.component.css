@@ -642,7 +642,8 @@
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--ngt-primary-soft, var(--app-primary-soft, rgba(47, 111, 168, 0.1)));
-  color: var(--ngt-primary, var(--app-primary, #2f6fa8));
+  /* Texte courant, pas la couleur d'accent : sur le fond teinté, l'accent passe sous 4,5 pour 1 (WCAG 1.4.3). */
+  color: var(--ngt-text, var(--app-text, #14212b));
   font-size: 0.72rem;
   font-weight: 700;
   max-width: 140px;
@@ -3080,6 +3081,20 @@ ng-table:dir(rtl) {
 }
 
 /* Menu Colonnes : boutons pour déplacer et ajuster une colonne sans glisser. */
+/* Bouton « Colonnes » : le compte des colonnes affichées, en chiffres tabulaires pour ne pas bouger d'une valeur à l'autre. */
+.ngt-columns-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.ngt-columns-menu-panel .columns-menu-all {
+  font-weight: 600;
+}
+
+/* Menu « Colonnes » : en lecture de droite à gauche, « vers le début » va vers la droite. Les chevrons se retournent. */
+.ngt-columns-menu-panel[dir='rtl'] .ngt-icon-mirrored {
+  transform: scaleX(-1);
+}
+
 .columns-menu-moves {
   display: inline-flex;
   gap: 2px;

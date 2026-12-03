@@ -56,8 +56,8 @@ describe('apparence (provideNgTableLook)', () => {
 
   it('chaque icône au trait a son équivalent plein', () => {
     const names: NgTableIconName[] = [
-      'account_tree', 'add', 'bookmark', 'check', 'chevron_right', 'close', 'close_fullscreen', 'content_copy', 'delete', 'dock_to_left', 'download', 'drag_indicator',
-      'expand_more', 'file_download', 'file_upload', 'filter_alt', 'filter_alt_off', 'more_horiz', 'north', 'open_in_full', 'push_pin', 'radio_button_checked',
+      'account_tree', 'add', 'bookmark', 'check', 'chevron_left', 'chevron_right', 'close', 'close_fullscreen', 'content_copy', 'delete', 'dock_to_left', 'download', 'drag_indicator',
+      'expand_more', 'file_download', 'file_upload', 'filter_alt', 'filter_alt_off', 'fit_width', 'more_horiz', 'north', 'open_in_full', 'push_pin', 'radio_button_checked',
       'radio_button_unchecked', 'save', 'search', 'south', 'star', 'star_outline', 'swap_vert', 'sync', 'unfold_less', 'unfold_more', 'view_column',
     ];
     expect(names.filter((name) => !FILLED_ICON_PATHS[name])).toEqual([]);

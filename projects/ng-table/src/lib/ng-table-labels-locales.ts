@@ -11,6 +11,8 @@ import {NG_TABLE_DEFAULT_LABELS, NG_TABLE_LABELS_EN, NgTableLabels} from './ng-t
  */
 export const NG_TABLE_LABELS_ES: NgTableLabels = {
   columnsButton: 'Columnas',
+  allColumns: 'Todas las columnas',
+  columnsCount: '{visible} de {total} columnas mostradas',
   viewsButton: 'Vistas',
   resetFiltersButton: 'Restablecer filtros',
   clearFilter: 'Borrar el filtro',
@@ -219,6 +221,8 @@ export const NG_TABLE_LABELS_ES: NgTableLabels = {
 
 export const NG_TABLE_LABELS_DE: NgTableLabels = {
   columnsButton: 'Spalten',
+  allColumns: 'Alle Spalten',
+  columnsCount: '{visible} von {total} Spalten angezeigt',
   viewsButton: 'Ansichten',
   resetFiltersButton: 'Filter zurücksetzen',
   clearFilter: 'Filter löschen',
@@ -427,6 +431,8 @@ export const NG_TABLE_LABELS_DE: NgTableLabels = {
 
 export const NG_TABLE_LABELS_AR: NgTableLabels = {
   columnsButton: 'الأعمدة',
+  allColumns: 'كل الأعمدة',
+  columnsCount: '{visible} من {total} أعمدة معروضة',
   viewsButton: 'العروض',
   resetFiltersButton: 'إعادة تعيين عوامل التصفية',
   clearFilter: 'مسح عامل التصفية',

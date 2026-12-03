@@ -31,9 +31,31 @@
     <button [disabled]="!table.columnLayout.hasColumns()" [ngTableMenuTriggerFor]="columnsMenu" ngt-stroked-button type="button">
       <ng-table-icon aria-hidden="true" name="view_column"/>
       {{ table.effectiveLabels().columnsButton }}
+      @if (table.columnLayout.hasColumns()) {
+        @let shown = table.columnLayout.visibleMenuColumnCount();
+        @let all = table.columnLayout.columnsMenuItems().length;
+        <!-- Le compte en clair pour l'œil, la phrase entière pour un lecteur d'écran. -->
+        <span aria-hidden="true" class="active-view-chip ngt-columns-count">{{ shown }}/{{ all }}</span>
+        <span class="ngt-visually-hidden">{{ table.effectiveLabels().columnsCount.replace('{visible}', '' + shown).replace('{total}', '' + all) }}</span>
+      }
     </button>
 
     <ng-table-menu #columnsMenu [panelLabel]="table.effectiveLabels().columnsButton" class="ngt-columns-menu-panel" panelRole="dialog">
+      @let shownColumns = table.columnLayout.visibleMenuColumnCount();
+      @let allColumns = table.columnLayout.columnsMenuItems().length;
+      <!-- Toutes les colonnes d'un coup. À moitié cochée quand une partie seulement est affichée. -->
+      <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- stopPropagation seul : garde le menu ouvert, rien d'interactif -->
+      <div (click)="$event.stopPropagation()" class="columns-menu-all" ngt-menu-item>
+        <ng-table-checkbox
+          (checkedChange)="table.columnLayout.setAllColumnsVisible($event.checked)"
+          [checked]="shownColumns === allColumns"
+          [indeterminate]="shownColumns > 0 && shownColumns < allColumns"
+          class="columns-menu-checkbox"
+        >
+          {{ table.effectiveLabels().allColumns }}
+        </ng-table-checkbox>
+      </div>
+      <div class="views-divider"></div>
       @for (column of table.columnLayout.columnsMenuItems(); track column.id) {
         <!-- `<div ngt-menu-item>` et non `<button>` : un `<ng-table-checkbox>` est lui-même
              un contrôle interactif, l'imbriquer dans un `<button>` est invalide en HTML
@@ -52,16 +74,16 @@
             <span class="columns-menu-moves">
               <button (click)="table.columnMove.moveColumnBy(column, -1)" [attr.aria-label]="table.effectiveLabels().moveColumnEarlier.replace('{column}', column.header)"
                       [disabled]="!table.columnMove.canMoveColumn(column, -1)" [title]="table.effectiveLabels().moveColumnEarlier.replace('{column}', column.header)" ngt-icon-button type="button">
-                <ng-table-icon aria-hidden="true" name="north"/>
+                <ng-table-icon aria-hidden="true" class="ngt-icon-mirrored" name="chevron_left"/>
               </button>
               <button (click)="table.columnMove.moveColumnBy(column, 1)" [attr.aria-label]="table.effectiveLabels().moveColumnLater.replace('{column}', column.header)"
                       [disabled]="!table.columnMove.canMoveColumn(column, 1)" [title]="table.effectiveLabels().moveColumnLater.replace('{column}', column.header)" ngt-icon-button type="button">
-                <ng-table-icon aria-hidden="true" name="south"/>
+                <ng-table-icon aria-hidden="true" class="ngt-icon-mirrored" name="chevron_right"/>
               </button>
               @if (column.resizable) {
                 <button (click)="table.columnResize.autoFitColumn(column)" [attr.aria-label]="table.effectiveLabels().autoFitColumn.replace('{column}', column.header)"
                         [title]="table.effectiveLabels().autoFitColumn.replace('{column}', column.header)" ngt-icon-button type="button">
-                  <ng-table-icon aria-hidden="true" name="unfold_more"/>
+                  <ng-table-icon aria-hidden="true" name="fit_width"/>
                 </button>
               }
             </span>
