@@ -1,5 +1,6 @@
 @if (table.selection.selectionBarVisible()) {
-  <!-- Ancre sans hauteur, collée au bas de la fenêtre tant que le bas du tableau n'est pas visible : la barre flotte sans décaler les lignes. -->
+  <!-- Dernier élément de la table, collé au bas de la fenêtre : la barre flotte sur les lignes tant que le bas de la table
+       n'est pas à l'écran, puis se pose à sa place, sous le paginateur, où elle ne couvre plus rien. -->
   <div class="ngt-action-dock">
     <div
       (keydown.escape)="table.selection.clearSelection()"
