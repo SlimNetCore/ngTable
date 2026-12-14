@@ -61,6 +61,8 @@ export async function writeClipboardText(text: string): Promise<boolean> {
   document.body.appendChild(area);
   try {
     area.select();
+    // API dépréciée, gardée exprès : hors contexte sécurisé (site en HTTP), `navigator.clipboard` n'existe pas et
+    // aucune autre voie ne copie.
     return document.execCommand('copy');
   } catch {
     return false;

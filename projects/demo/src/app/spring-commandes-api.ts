@@ -117,7 +117,7 @@ async function handle(url: string, request: () => Promise<Response>): Promise<Re
     if (error instanceof DOMException && error.name === 'AbortError') {
       throw error; // requête annulée par la table : pas une panne du serveur
     }
-    throw new Error(UNREACHABLE);
+    throw new Error(UNREACHABLE, {cause: error});
   }
   if (response.status === 502 || response.status === 503 || response.status === 504) {
     throw new Error(UNREACHABLE); // réponse du proxy de `npm start`

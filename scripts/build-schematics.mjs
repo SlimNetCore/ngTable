@@ -1,4 +1,4 @@
-// Compile le schéma `ng add` de la bibliothèque (TypeScript -> CommonJS) et copie ses fichiers JSON : ng-packagr ne
+// Compile le schéma `ng add` de la bibliothèque (TypeScript -> CommonJS) et copie ses fichiers JSON : le constructeur de bibliothèque ne
 // compile pas les schémas.
 //
 //   node scripts/build-schematics.mjs [dossier de sortie]      défaut : dist/ng-table/schematics

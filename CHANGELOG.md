@@ -4,6 +4,12 @@ Toutes les évolutions notables de `@sbourahla/ng-table`. Format inspiré de [Ke
 
 ## [Non publié]
 
+- **Maintenance, sans changement de comportement** :
+  - **Construction du paquet** : par le constructeur `@angular/build:library`, qui remplace `ng-packagr` (déprécié). Mêmes points d'entrée (`@sbourahla/ng-table`, `/router`, `/testing`).
+  - **Dépendance `tslib` retirée** : le paquet publié ne l'importait pas.
+  - **Outils de développement** : les 14 alertes de `npm audit` sont corrigées (aucune ne touchait le paquet publié), ESLint passe en version 10.
+  - **Reste connu** : la copie garde `document.execCommand`, déprécié, comme repli pour les sites servis en HTTP.
+
 ## [6.1.2] — 2026-12-03
 
 - **Corrigé — barre d'actions de sélection** : elle cachait la dernière ligne et la barre de défilement horizontale d'une table à zone de défilement propre, sans moyen de les atteindre. Elle flotte toujours au bas de la fenêtre tant que le bas de la table n'est pas à l'écran, mais elle se pose maintenant sous le paginateur une fois le bas atteint, au lieu de rester sur les dernières lignes.
