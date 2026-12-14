@@ -4,6 +4,8 @@ Toutes les évolutions notables de `@sbourahla/ng-table`. Format inspiré de [Ke
 
 ## [Non publié]
 
+## [6.1.3] — 2026-12-14
+
 - **Maintenance, sans changement de comportement** :
   - **Construction du paquet** : par le constructeur `@angular/build:library`, qui remplace `ng-packagr` (déprécié). Mêmes points d'entrée (`@sbourahla/ng-table`, `/router`, `/testing`).
   - **Dépendance `tslib` retirée** : le paquet publié ne l'importait pas.
