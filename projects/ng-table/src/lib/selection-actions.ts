@@ -78,7 +78,7 @@ export function resolveSelectionActions<T>(actions: readonly NgTableSelectionAct
       allowed = false;
       reason = reasonFor(action, rows, max === 1 ? 'Disponible pour une seule ligne' : `Disponible jusqu'à ${max} lignes`);
     } else if (action.when) {
-      let ok = false;
+      let ok: boolean;
       try {
         ok = action.when(rows);
       } catch {

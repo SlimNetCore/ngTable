@@ -479,7 +479,8 @@ export class TableFiltering<T> {
   private isObservableSource(
     value: Observable<NgTableFilterOption[]> | Promise<NgTableFilterOption[]>,
   ): value is Observable<NgTableFilterOption[]> {
-    return typeof (value as Observable<NgTableFilterOption[]>)?.subscribe === 'function';
+    // Type réduit à la propriété testée : sur `Observable`, la nommer désigne la première signature, dépréciée, de `subscribe`.
+    return typeof (value as {subscribe?: unknown})?.subscribe === 'function';
   }
 
   /** Applique les valeurs saisies dans les filtres après le délai `[filterDebounceMs]`, colonne par colonne. */
