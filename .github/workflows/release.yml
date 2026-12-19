@@ -71,6 +71,9 @@ jobs:
         run: npm run docs:build
       - if: steps.version.outputs.exists == 'false'
         run: npm run build
+      # Avant de publier : une publication npm ne se reprend pas.
+      - if: steps.version.outputs.exists == 'false'
+        run: node scripts/consumer-check.mjs 21 && node scripts/consumer-check.mjs 22
 
       - name: Commit du CHANGELOG et tag
         if: steps.version.outputs.exists == 'false'

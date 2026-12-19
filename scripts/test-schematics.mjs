@@ -38,7 +38,7 @@ test('le schéma se charge depuis un paquet en modules ES, comme celui publié',
   try {
     writeFileSync(join(folder, 'package.json'), '{"type": "module"}');
     const out = buildSchematics(join(folder, 'schematics'));
-    const loaded = spawnSync(process.execPath, ['-e', 'if (typeof require(process.argv[1]).ngAdd !== "function") throw new Error("ngAdd introuvable")', join(out, 'ng-add/index.js')], {encoding: 'utf8'});
+    const loaded = spawnSync(process.execPath, ['-e', 'if (typeof require(process.argv[1]).ngAdd !== "function") throw new Error("ngAdd introuvable")', join(out, 'ng-add/index.cjs')], {encoding: 'utf8'});
     assert.equal(loaded.status, 0, loaded.stderr);
   } finally {
     rmSync(folder, {recursive: true, force: true});

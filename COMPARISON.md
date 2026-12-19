@@ -4,7 +4,7 @@ Checked on **19 December 2026** against the vendors' own pages and the npm regis
 
 ## In short
 
-- **Choose ng-table** if you are on Angular 22 and need grouping, pivot, server-side data or Excel export under the MIT licence.
+- **Choose ng-table** if you are on Angular 21 or 22 and need grouping, pivot, server-side data or Excel export under the MIT licence.
 - **Choose AG Grid** if you need a long track record, commercial support, or an older Angular version.
 - **Choose PrimeNG** if you want a whole component suite and its licence suits your company.
 - **Choose TanStack Table** if you want to write all the markup and styling yourself.
@@ -13,9 +13,9 @@ Checked on **19 December 2026** against the vendors' own pages and the npm regis
 
 | | ng-table | AG Grid | PrimeNG | TanStack Table |
 |---|---|---|---|---|
-| Version checked | 6.1.3 | 37.0.0 | 22.1.6 | 9.3.2 |
+| Version checked | 6.2.0 | 37.0.0 | 22.1.6 | 9.3.2 |
 | Licence | MIT | Community: MIT. Enterprise: commercial | PrimeUI licence (free only for eligible small organisations) | MIT |
-| Angular required | 22 | 21 or later | 22.1 or later | 19 or later |
+| Angular required | 21 or 22 | 21 or later | 22.1 or later | 19 or later |
 | Ready-made UI | Yes | Yes | Yes | No (headless) |
 
 ## Features
@@ -40,7 +40,7 @@ Checked on **19 December 2026** against the vendors' own pages and the npm regis
 ## Where the others are ahead
 
 - **Maturity.** AG Grid, PrimeNG and TanStack Table have many users and years of bug reports behind them. ng-table is new, has very few users so far, and moved through several major versions quickly.
-- **Older Angular versions.** ng-table supports Angular 22 only.
+- **Older Angular versions.** ng-table supports Angular 21 and 22 only.
 - **Support.** AG Grid and PrimeUI sell support. ng-table is maintained on GitHub.
 - **Charts.** AG Grid's charting goes much further than ng-table's.
 - **Bundle size.** ng-table adds about 107 kB compressed to a new application. We have not measured the others the same way.

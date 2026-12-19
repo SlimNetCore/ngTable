@@ -27,13 +27,13 @@ Built with standalone components and signals. Local or server-side data. No Angu
 
 ## Installation
 
-Requires **Angular 22**.
+Requires **Angular 21 or 22**.
 
 ```bash
 ng add @sbourahla/ng-table --locale=en
 ```
 
-The built-in texts are **French by default**. `--locale=en` (or `es`, `de`, `ar`, `fr`) sets the language for the whole application. To install by hand:
+The built-in texts are **French by default**. `--locale=en` (or `es`, `de`, `ar`, `fr`) sets the language for the whole application. To install by hand, keep `@angular/cdk` on the same major version as `@angular/core` (`@angular/cdk@^21` on Angular 21):
 
 ```bash
 npm install @sbourahla/ng-table @angular/cdk

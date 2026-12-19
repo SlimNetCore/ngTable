@@ -4330,7 +4330,7 @@ Rien à modifier dans le code : aucune entrée, sortie, méthode ni type n'est r
 
 La 1.0.0 apporte des changements cassants. Le détail est dans le [CHANGELOG](https://github.com/SlimNetCore/ngTable/blob/main/CHANGELOG.md#100--2026-09-25). En pratique, vérifiez ces points :
 
-1. **Angular 22** et `@angular/cdk` sont requis (peerDependencies). `@angular/router` n'est nécessaire que pour `@sbourahla/ng-table/router`.
+1. **Angular 21 ou 22** et `@angular/cdk` (même version majeure) sont requis (peerDependencies). `@angular/router` n'est nécessaire que pour `@sbourahla/ng-table/router`.
 2. **Page contrôlée** : `pageIndex` et `pageSize` sont des `model()`. La table change de page d'elle-même (retour en page 1 après un filtre, restauration d'une vue). Si vous liez `[pageIndex]` sans écouter `(pageIndexChange)`, passez à `[(pageIndex)]`. En TypeScript, `table.pageIndexChange.subscribe(...)` devient `table.pageIndex.subscribe(...)`.
    Vous pouvez aussi remplacer votre `<mat-paginator>` par le paginateur intégré : `[paginator]="true"`, plus `[totalCount]` en mode remote.
 3. **Typage** : `NgTableComponent<T>` est générique et `T` est inféré depuis `[rows]` et `[columns]`. Des incohérences entre vos lignes et vos colonnes peuvent apparaître à la compilation : ce sont de vraies erreurs.
