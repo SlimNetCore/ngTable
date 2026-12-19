@@ -42,3 +42,21 @@ jobs:
             playwright-report
             test-results
           retention-days: 7
+
+  # La bibliothèque est construite avec la plus ancienne version d'Angular acceptée : le paquet est installé dans une
+  # application neuve de chacune, avec `ng add` puis la compilation de l'exemple du README.
+  consumer:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        angular: [21, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/consumer-check.mjs ${{ matrix.angular }}

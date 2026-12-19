@@ -1,8 +1,8 @@
-// Site de documentation statique de ng-table, généré depuis README.md, CHANGELOG.md et ROADMAP.md, sans dépendance.
+// Site de documentation statique de ng-table, généré depuis GUIDE.md, CHANGELOG.md et ROADMAP.md, sans dépendance.
 //
 //   node scripts/build-docs.mjs [dossier de sortie]      défaut : dist/docs
 //
-// Le README est découpé en pages : une par section de niveau 2, et une par étape du tutoriel. Le site a une barre latérale
+// GUIDE.md est découpé en pages : une par section de niveau 2, et une par étape du tutoriel. Le site a une barre latérale
 // groupée, un sommaire par page, une recherche plein texte (index JSON chargé à la demande), la coloration du code, un
 // thème clair / sombre et une page précédente / suivante.
 import {copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
@@ -66,7 +66,7 @@ const GROUPS = [
   {id: 'project', label: 'Projet', match: /Migrer|Points d'attention|Développement|Licence/},
 ];
 
-const readme = read('README.md');
+const readme = read('GUIDE.md');
 const [intro, ...sections] = splitSections(readme, 2);
 const pages = [];
 const usedSlugs = new Set(['index', 'search-index']);
@@ -113,7 +113,7 @@ for (const page of pages) {
 }
 const pageBySlug = new Map(pages.map((page) => [page.slug, page]));
 
-/** Les liens `#ancre` du README visent une section : ils pointent vers la page qui la porte. */
+/** Les liens `#ancre` de GUIDE.md visent une section : ils pointent vers la page qui la porte. */
 function fixLinks(html, page) {
   const own = new Set(page.headings.map((heading) => heading.id));
   return html.replace(/href="#([^"]+)"/g, (whole, id) => {

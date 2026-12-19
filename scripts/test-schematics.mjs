@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import {join, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
+import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
 import {test, before} from 'node:test';
 import {buildSchematics} from './build-schematics.mjs';
 
@@ -28,6 +30,18 @@ before(async () => {
     workspaceTree.overwrite('package.json', JSON.stringify(packageJson, null, 2));
   } else {
     workspaceTree.create('package.json', JSON.stringify(packageJson, null, 2));
+  }
+});
+
+test('le schéma se charge depuis un paquet en modules ES, comme celui publié', () => {
+  const folder = mkdtempSync(join(root, 'dist/schematics-esm-'));
+  try {
+    writeFileSync(join(folder, 'package.json'), '{"type": "module"}');
+    const out = buildSchematics(join(folder, 'schematics'));
+    const loaded = spawnSync(process.execPath, ['-e', 'if (typeof require(process.argv[1]).ngAdd !== "function") throw new Error("ngAdd introuvable")', join(out, 'ng-add/index.cjs')], {encoding: 'utf8'});
+    assert.equal(loaded.status, 0, loaded.stderr);
+  } finally {
+    rmSync(folder, {recursive: true, force: true});
   }
 });
 

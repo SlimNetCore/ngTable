@@ -10,21 +10,20 @@
     "ng-table": {
       "projectType": "library",
       "root": "projects/ng-table",
-      "sourceRoot": "projects/ng-table",
+      "sourceRoot": "projects/ng-table/src",
       "prefix": "ng",
       "architect": {
         "build": {
-          "builder": "@angular/build:library",
+          "builder": "@angular/build:ng-packagr",
           "options": {
-            "tsConfig": "projects/ng-table/tsconfig.lib.json",
-            "outputPath": "dist/ng-table"
+            "project": "projects/ng-table/ng-package.json"
           },
           "configurations": {
             "production": {
               "tsConfig": "projects/ng-table/tsconfig.lib.prod.json"
             },
             "development": {
-              "compilationMode": "full"
+              "tsConfig": "projects/ng-table/tsconfig.lib.json"
             }
           },
           "defaultConfiguration": "production"

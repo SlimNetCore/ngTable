@@ -16,7 +16,9 @@ export function buildSchematics(out = join(root, 'dist/ng-table/schematics')) {
   const code = ts.transpileModule(readFileSync(join(source, 'ng-add/index.ts'), 'utf8'), {
     compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true},
   }).outputText;
-  writeFileSync(join(out, 'ng-add/index.js'), code);
+  // `.cjs` : le paquet publié est en modules ES, où un `.js` en CommonJS n'exporte rien (`ng add` répondait que le paquet
+  // n'a aucune action). Un `package.json` à côté ne servirait pas : le paquet publié exclut les `package.json` imbriqués.
+  writeFileSync(join(out, 'ng-add/index.cjs'), code);
   copyFileSync(join(source, 'collection.json'), join(out, 'collection.json'));
   copyFileSync(join(source, 'ng-add/schema.json'), join(out, 'ng-add/schema.json'));
   return out;
