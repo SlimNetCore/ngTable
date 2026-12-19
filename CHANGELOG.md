@@ -4,6 +4,8 @@ Toutes les évolutions notables de `@sbourahla/ng-table`. Format inspiré de [Ke
 
 ## [Non publié]
 
+## [6.2.0] — 2026-12-19
+
 - **Angular 21 accepté**, en plus d'Angular 22. La bibliothèque est maintenant développée et construite avec Angular 21 (`ng-packagr`), et installée dans une application 21 et une 22 à chaque passage de la CI. `@angular/cdk` doit être dans la même version majeure qu'`@angular/core`. La dépendance `tslib` revient.
 - **Corrigé — `ng add @sbourahla/ng-table`** : il répondait que le paquet n'offrait aucune action (depuis la 6.0.0 au moins). Le schéma est en CommonJS dans un paquet en modules ES ; il est maintenant publié en `.cjs`.
 - **README** : court et en anglais. La documentation complète passe dans `GUIDE.md`, qui alimente le site.
