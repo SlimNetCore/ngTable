@@ -12,7 +12,20 @@
     "table",
     "data-table",
     "datagrid",
-    "grid"
+    "grid",
+    "data-grid",
+    "angular-table",
+    "angular-data-grid",
+    "angular-component",
+    "signals",
+    "standalone",
+    "virtual-scroll",
+    "server-side",
+    "pivot-table",
+    "grouping",
+    "filtering",
+    "excel-export",
+    "accessibility"
   ],
   "license": "MIT",
   "repository": {

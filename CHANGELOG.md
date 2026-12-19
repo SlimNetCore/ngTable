@@ -4,6 +4,10 @@ Toutes les évolutions notables de `@sbourahla/ng-table`. Format inspiré de [Ke
 
 ## [Non publié]
 
+- **Corrigé — `ng add @sbourahla/ng-table`** : il répondait que le paquet n'offrait aucune action (depuis la 6.0.0 au moins). Le schéma est en CommonJS dans un paquet en modules ES ; il a maintenant son propre `package.json`.
+- **README** : court et en anglais. La documentation complète passe dans `GUIDE.md`, qui alimente le site.
+- **Mots-clés npm** complétés.
+
 ## [6.1.3] — 2026-12-14
 
 - **Maintenance, sans changement de comportement** :

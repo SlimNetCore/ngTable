@@ -17,6 +17,9 @@ export function buildSchematics(out = join(root, 'dist/ng-table/schematics')) {
     compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true},
   }).outputText;
   writeFileSync(join(out, 'ng-add/index.js'), code);
+  // Le paquet publié est en modules ES ("type": "module") : sans ce fichier, Node lit ce CommonJS comme un module ES et
+  // `ng add` répond que le paquet n'a aucune action.
+  writeFileSync(join(out, 'package.json'), '{"type": "commonjs"}\n');
   copyFileSync(join(source, 'collection.json'), join(out, 'collection.json'));
   copyFileSync(join(source, 'ng-add/schema.json'), join(out, 'ng-add/schema.json'));
   return out;
