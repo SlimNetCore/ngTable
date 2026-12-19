@@ -23,6 +23,8 @@ Built with standalone components and signals. Local or server-side data. No Angu
 - **Accessibility and i18n:** keyboard navigation and screen reader support, five languages, right-to-left.
 - **Theming:** CSS variables, light and dark.
 
+**Choosing a grid?** See [how ng-table compares](https://github.com/SlimNetCore/ngTable/blob/main/COMPARISON.md) with AG Grid, PrimeNG and TanStack Table, including where they are ahead.
+
 ## Installation
 
 Requires **Angular 22**.
